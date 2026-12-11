@@ -197,6 +197,10 @@ async function startTest(testId) {
   renderQuestion();
   startTimer(new Date(attempt.started_at).getTime() + test.duration_minutes * 60_000);
 }
+function koalaIllustrations(text) {
+  return escapeHtml(text).replace(/\p{Extended_Pictographic}\uFE0F?/gu, icon =>
+    '<span style="display:inline-block;font-size:clamp(2.6rem,11vw,3.3rem);line-height:1.2;vertical-align:middle">' + icon + '</span>');
+}
 function renderQuestion() {
   const question = testQuestions[currentQuestion];
   const count = testQuestions.length;
@@ -208,11 +212,11 @@ function renderQuestion() {
   const selected = answers[question.id];
   $("questionCard").innerHTML = `
     <p class="eyebrow">${escapeHtml(question.skill || "ÎNTREBARE")} · ÎNTREBAREA ${currentQuestion + 1}</p>
-    <h2>${escapeHtml(question.prompt)}</h2>
+    <h2>${koalaIllustrations(question.prompt)}</h2>
     <div class="answer-options">${question.options.map((option, index) => `
       <label class="answer-option ${Number(selected) === index ? "selected" : ""}">
         <input type="radio" name="answer" value="${index}" ${Number(selected) === index ? "checked" : ""}>
-        <span>${escapeHtml(option)}</span>
+        <span>${koalaIllustrations(option)}</span>
       </label>`).join("")}</div>`;
   $("questionCard").querySelectorAll('input[name="answer"]').forEach((input) => {
     input.addEventListener("change", () => {
