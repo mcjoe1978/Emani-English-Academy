@@ -406,26 +406,65 @@ function moversHome() {
   control(exercise,'Reading & Writing',()=>{
     exercise.innerHTML='<h3>Read and write one word</h3><p style="font-size:2rem" aria-label="A picnic basket with three pears and two apples">🧺　🍐🍐🍐　🍎🍎</p><p>Lucy and Ben take this basket to the park. Lucy wants to share the green fruit with her friends.</p><label>Complete the sentence: Lucy wants to share the <input aria-label="Missing word" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="one word">.</label>';
     const input=exercise.querySelector('input');
-    const b=control(exercise,'Verifică',()=>{if(!input.value.trim()){input.focus();return;} b.disabled=true;input.disabled=true;const ok=input.value.trim().toLowerCase()==='pears';moversResult('Reading','picnic-pears',ok,ok?'Corect! Pears.':'Răspuns corect: pears. Sunt mai multe pere, deci folosim pluralul.');});
+    let retried=false; const hint=document.createElement('p');exercise.append(hint);
+    const b=control(exercise,'Verifică',()=>{if(!input.value.trim()){input.focus();return;} const ok=input.value.trim().toLowerCase()==='pears'; if(!ok&&!retried){retried=true;hint.textContent='Privește fructele verzi. Scrie numele lor în engleză, la plural. Mai încearcă o dată.';input.select();return;} b.disabled=true;input.disabled=true;moversResult('Reading',retried?'picnic-pears-hint':'picnic-pears',ok,ok?'Corect! Pears.':'Răspuns corect: pears. Sunt mai multe pere, deci folosim pluralul.');});
   });
   control(exercise,'Listening',()=>{
     const lines=['Shall we meet at the playground, Lucy?', 'It is very busy there today, Ben. Let’s meet by the lake.', 'Good idea! I will bring the picnic basket.'];
     exercise.innerHTML='<h3>Listen to Lucy and Ben</h3><p>Where will they meet?</p>';
-    control(exercise,'▶ Ascultă dialogul',()=>{if(!window.speechSynthesis){setNotice('Redarea vocală este indisponibilă. Luci poate citi dialogul din transcriere.',true);return;}speechSynthesis.cancel();for(const [i,line] of lines.entries()){const u=new SpeechSynthesisUtterance(line);u.lang='en-GB';u.rate=.85;u.pitch=i===1?1.2:.95;speechSynthesis.speak(u);}});
+    control(exercise,'▶ Ascultă dialogul',()=>{if(!window.speechSynthesis){setNotice('Redarea vocală este indisponibilă. Poți deschide transcrierea și continua singură.',true);return;}speechSynthesis.cancel();for(const [i,line] of lines.entries()){const u=new SpeechSynthesisUtterance(line);u.lang='en-GB';u.rate=.85;u.pitch=i===1?1.2:.95;speechSynthesis.speak(u);}});
     const choices=document.createElement('div');exercise.append(choices);
-    for(const word of ['At the playground','By the lake','At school']) control(choices,word,()=>{for(const b of choices.children)b.disabled=true;const ok=word==='By the lake';moversResult('Listening','picnic-lake',ok,ok?'Corect! By the lake.':'Corect: By the lake. Lucy spune că locul de joacă este aglomerat.');});
+    let retried=false; const hint=document.createElement('p');exercise.append(hint);
+    for(const word of ['At the playground','By the lake','At school']) control(choices,word,()=>{const ok=word==='By the lake';if(!ok&&!retried){retried=true;hint.textContent='Ascultă ce propune Lucy după ce spune că locul de joacă este aglomerat. Mai încearcă o dată.';return;}for(const b of choices.children)b.disabled=true;moversResult('Listening',retried?'picnic-lake-hint':'picnic-lake',ok,ok?'Corect! By the lake.':'Corect: By the lake. Lucy spune că locul de joacă este aglomerat.');});
     const transcript=document.createElement('details');transcript.innerHTML='<summary>Transcriere pentru verificare</summary>';transcript.append(lines.join(' '));exercise.append(transcript);
   });
-  control(exercise,'Speaking cu Luci',()=>{
-    exercise.innerHTML='<h3>Find the differences</h3><p>Priviți cele două coșuri. Luci întreabă, iar Ema răspunde în engleză.</p><p style="font-size:2rem">A · 🧺 🍎 🍎 🥛<br>B · 🧺 🍐 🍐 🧃</p><ol><li>What fruit can you see in each basket?</li><li>What is different about the drinks?</li><li>What do you like to take on a picnic? Why?</li></ol><details><summary>Repere pentru Luci</summary>În A sunt mere și lapte. În B sunt pere și suc. Acceptă formulări diferite. La ultima întrebare urmărește dacă Ema exprimă o preferință și un motiv.</details><p>Luci, cum a descris Ema diferențele?</p>';
-    const row=document.createElement('div');exercise.append(row);
-    for(const [label,ok] of [['Singură',true],['Cu ajutor',false]])control(row,label,()=>{for(const b of row.children)b.disabled=true;moversResult('Speaking','picnic-differences',ok,'Observația ta: '+label.toLowerCase()+'.');});
-  });
+  control(exercise,'Speaking · Exersează singură',()=>basketSpeaking(0));
 }
-async function moversResult(skill,concept,correct,message){
+function basketSpeaking(step){
+  const fruit=['apples','pears'][step];
+  const basket=['first','second'][step];
+  const model='There are '+fruit+' in the '+basket+' basket.';
+  exercise.innerHTML='<h3>Describe the baskets · '+(step+1)+'/2</h3><p style="font-size:2rem">1 · 🧺 🍎 🍎<br>2 · 🧺 🍐 🍐</p><p>What fruit can you see in the '+basket+' basket?</p><p>Spune numele fructelor sau răspunde într-o propoziție. Verifică apoi ce a auzit telefonul.</p><p role="status"></p>';
+  const status=exercise.querySelector('[role=status]');
+  const row=document.createElement('div');exercise.append(row);
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  let rec,heard='';
+  function stop(){if(rec){rec.onresult=rec.onerror=rec.onend=null;rec.abort();rec=null;}}
+  const observer=new MutationObserver(()=>{if(!row.isConnected){stop();observer.disconnect();}});observer.observe(exercise,{childList:true});
+  function finish(repeated){
+    stop();row.replaceChildren();
+    moversResult('Speaking',repeated?'picnic-repeat':'picnic-'+basket,repeated?null:true,repeated?'Ai exersat după model.':'Corect! '+model,step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Movers');
+  }
+  function repeat(){
+    stop();row.replaceChildren();status.textContent='Citește sau ascultă, apoi repetă cu voce tare: '+model;
+    if(window.speechSynthesis)control(row,'Ascultă modelul',()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(model);u.lang='en-GB';u.rate=.8;speechSynthesis.speak(u);});
+    control(row,'Am repetat',()=>finish(true));
+  }
+  if(Recognition){
+    const mic=control(row,'Vorbește în engleză',()=>{
+      stop();window.speechSynthesis?.cancel();heard='';confirm.hidden=true;mic.disabled=true;
+      try{rec=new Recognition();rec.lang='en-GB';rec.interimResults=false;
+        rec.onresult=e=>{heard=e.results[0][0].transcript.trim();status.textContent='Telefonul a auzit: „'+heard+'”. Dacă ai spus altceva, apasă din nou pe Vorbește.';confirm.hidden=!heard;};
+        rec.onerror=()=>{status.textContent='Telefonul nu a putut transcrie. Încearcă din nou sau alege modelul.';mic.disabled=false;};
+        rec.onend=()=>{mic.disabled=false;if(!heard&&status.textContent==='Te ascult…')status.textContent='Încearcă din nou sau alege modelul.';};
+        status.textContent='Te ascult…';rec.start();
+      }catch{mic.disabled=false;status.textContent='Microfon indisponibil. Poți continua după model.';}
+    });
+    const confirm=control(row,'Da, asta am spus',()=>{
+      const words=heard.toLowerCase().replace(/[^a-z’']/g,' ').split(/ +/);
+      const matches=words.includes(fruit)||words.includes(fruit.slice(0,-1));
+      const conflicting=words.some(w=>['no','not','never',step?'first':'second',step?'apple':'pear',step?'apples':'pears'].includes(w)||w.endsWith("n't")||w.endsWith('n’t'));
+      if(matches&&!conflicting){finish(false);return;}
+      confirm.hidden=true;status.textContent='Privește doar coșul '+(step+1)+'. Încearcă să numești fructul sau ascultă modelul.';
+    });confirm.hidden=true;
+  }
+  control(row,'Exersează fără microfon',repeat);
+  if(!Recognition)repeat();
+}
+async function moversResult(skill,concept,correct,message,next=moversHome,label='Înapoi la Movers'){
   const result=document.createElement('p');result.setAttribute('role','status');result.textContent=message;exercise.append(result);
   const {error}=await supabase.from('academy_practice_log').insert({mode:'Movers '+skill,concept,correct});
   result.textContent+=error?' Salvarea a eșuat.':' Salvat.';
-  if(result.isConnected)control(exercise,'Înapoi la Movers',moversHome);
+  if(result.isConnected)control(exercise,label,next);
 }
 control(menu,'Cambridge · A1 Movers',moversHome);
