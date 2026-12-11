@@ -399,3 +399,33 @@ control(menu, 'Învață gramatică', () => {
   }
   nextCard();
 });
+
+// Original Movers practice: a picnic in the park.
+function moversHome() {
+  exercise.innerHTML = '<h3>Cambridge · A1 Movers</h3><p>A picnic in the park · Antrenament EMANI</p>';
+  control(exercise,'Reading & Writing',()=>{
+    exercise.innerHTML='<h3>Read and write one word</h3><p style="font-size:2rem" aria-label="A picnic basket with three pears and two apples">🧺　🍐🍐🍐　🍎🍎</p><p>Lucy and Ben take this basket to the park. Lucy wants to share the green fruit with her friends.</p><label>Complete the sentence: Lucy wants to share the <input aria-label="Missing word" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="one word">.</label>';
+    const input=exercise.querySelector('input');
+    const b=control(exercise,'Verifică',()=>{if(!input.value.trim()){input.focus();return;} b.disabled=true;input.disabled=true;const ok=input.value.trim().toLowerCase()==='pears';moversResult('Reading','picnic-pears',ok,ok?'Corect! Pears.':'Răspuns corect: pears. Sunt mai multe pere, deci folosim pluralul.');});
+  });
+  control(exercise,'Listening',()=>{
+    const lines=['Shall we meet at the playground, Lucy?', 'It is very busy there today, Ben. Let’s meet by the lake.', 'Good idea! I will bring the picnic basket.'];
+    exercise.innerHTML='<h3>Listen to Lucy and Ben</h3><p>Where will they meet?</p>';
+    control(exercise,'▶ Ascultă dialogul',()=>{if(!window.speechSynthesis){setNotice('Redarea vocală este indisponibilă. Luci poate citi dialogul din transcriere.',true);return;}speechSynthesis.cancel();for(const [i,line] of lines.entries()){const u=new SpeechSynthesisUtterance(line);u.lang='en-GB';u.rate=.85;u.pitch=i===1?1.2:.95;speechSynthesis.speak(u);}});
+    const choices=document.createElement('div');exercise.append(choices);
+    for(const word of ['At the playground','By the lake','At school']) control(choices,word,()=>{for(const b of choices.children)b.disabled=true;const ok=word==='By the lake';moversResult('Listening','picnic-lake',ok,ok?'Corect! By the lake.':'Corect: By the lake. Lucy spune că locul de joacă este aglomerat.');});
+    const transcript=document.createElement('details');transcript.innerHTML='<summary>Transcriere pentru verificare</summary>';transcript.append(lines.join(' '));exercise.append(transcript);
+  });
+  control(exercise,'Speaking cu Luci',()=>{
+    exercise.innerHTML='<h3>Find the differences</h3><p>Priviți cele două coșuri. Luci întreabă, iar Ema răspunde în engleză.</p><p style="font-size:2rem">A · 🧺 🍎 🍎 🥛<br>B · 🧺 🍐 🍐 🧃</p><ol><li>What fruit can you see in each basket?</li><li>What is different about the drinks?</li><li>What do you like to take on a picnic? Why?</li></ol><details><summary>Repere pentru Luci</summary>În A sunt mere și lapte. În B sunt pere și suc. Acceptă formulări diferite. La ultima întrebare urmărește dacă Ema exprimă o preferință și un motiv.</details><p>Luci, cum a descris Ema diferențele?</p>';
+    const row=document.createElement('div');exercise.append(row);
+    for(const [label,ok] of [['Singură',true],['Cu ajutor',false]])control(row,label,()=>{for(const b of row.children)b.disabled=true;moversResult('Speaking','picnic-differences',ok,'Observația ta: '+label.toLowerCase()+'.');});
+  });
+}
+async function moversResult(skill,concept,correct,message){
+  const result=document.createElement('p');result.setAttribute('role','status');result.textContent=message;exercise.append(result);
+  const {error}=await supabase.from('academy_practice_log').insert({mode:'Movers '+skill,concept,correct});
+  result.textContent+=error?' Salvarea a eșuat.':' Salvat.';
+  if(result.isConnected)control(exercise,'Înapoi la Movers',moversHome);
+}
+control(menu,'Cambridge · A1 Movers',moversHome);
