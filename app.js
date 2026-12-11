@@ -349,6 +349,44 @@ const lessons = [ ['A sau an?', 'Înaintea unui substantiv la singular, alege a 
 function shuffle(items){ const copy=[...items]; for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy; }
 function control(host,label,click){const b=document.createElement('button');b.type='button';b.className='button button-primary';b.textContent=label;b.onclick=click;host.append(b);return b;}
 const menu=document.createElement('div'), exercise=document.createElement('div');panel.append(menu,exercise);
-async function quiz(mode,concept,prompt,choices,explanation,next){exercise.replaceChildren();const h=document.createElement('h3');h.textContent=prompt;exercise.append(h);const buttons=[];for(const choice of shuffle(choices)){buttons.push(control(exercise,choice,async()=>{buttons.forEach(b=>b.disabled=true);const correct=choice===choices[0]; const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
+async function quiz(mode,concept,prompt,choices,explanation,next){exercise.replaceChildren();const h=document.createElement('h3');h.textContent=prompt;exercise.append(h);const buttons=[];for(const choice of shuffle(choices)){buttons.push(control(exercise,choice,async()=>{buttons.forEach(b=>b.disabled=true);const correct=choice===choices[0];
+      for (const b of buttons) {
+        const right = b.textContent === choices[0];
+        if (right || b.textContent === choice) {
+          b.style.background = right ? '#146740' : '#a51f31';
+          b.style.color = 'white';
+          b.style.opacity = '1';
+          b.textContent = (right ? '✓ ' : '✗ ') + b.textContent;
+        }
+      } const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Greșit. Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
 control(menu,'Vocabular',()=>{let deck=shuffle(words);function word(){if(!deck.length)deck=shuffle(words);const row=deck.shift();quiz('Vocabular',row[0],'Ce înseamnă „'+row[0]+'”?',[row[1],...shuffle(words.filter(w=>w!==row)).slice(0,2).map(w=>w[1])],row.join(' = '),ok=>{if(!ok)deck.splice(3,0,row);word();});}word();});
-control(menu,'Învață gramatică',()=>{exercise.replaceChildren();for(const [title,rule,items] of lessons){control(exercise,title,()=>{exercise.replaceChildren();const p=document.createElement('p');p.textContent=rule;exercise.append(p);let i=0;function question(){if(i===items.length){exercise.textContent='Lecție terminată. Poți alege următoarea lecție.';return;}const [q,...answers]=items[i++].split('|');quiz('Gramatică',title,q,answers,rule,question);}control(exercise,'Exersează',question);});}});
+
+control(menu, 'Învață gramatică', () => {
+  const cards = lessons.flatMap(([topic, rule, items]) => items.map(item => {
+    const [prompt, answer, alternative] = item.split('|');
+    return { topic, rule, prompt, answers: [answer, alternative] };
+  }));
+  const pairs = [
+    ['He ___ my brother.', 'is', 'are', 'Cu he folosim is.'],
+    ['My sisters ___ at home.', 'are', 'is', 'My sisters este la plural. Folosim are.'],
+    ['I ___ a red bag.', 'have', 'has', 'Cu I folosim have.'],
+    ['She ___ a new bike.', 'has', 'have', 'Cu she folosim has.'],
+    ['___ are my new shoes.', 'These', 'This', 'Shoes este la plural. Folosim these.'],
+    ['___ is my pencil.', 'This', 'These', 'Pencil este la singular. Folosim this.'],
+    ['Ben ___ football every Friday.', 'plays', 'play', 'Ben este o singură persoană. La prezent, play devine plays.'],
+    ['We ___ football every Friday.', 'play', 'plays', 'Cu we folosim forma de bază play.']
+  ];
+  for (const [prompt, answer, other, rule] of pairs) {
+    cards.push({topic: [answer, other].sort().join(' / '), rule, prompt, answers: [answer, other]});
+  }
+  let deck = shuffle(cards);
+  function nextCard() {
+    if (!deck.length) deck = shuffle(cards);
+    const card = deck.shift();
+    quiz('Gramatică', card.topic, card.prompt, card.answers, card.rule, correct => {
+      if (!correct) deck.splice(3, 0, card);
+      nextCard();
+    });
+  }
+  nextCard();
+});
