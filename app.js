@@ -198,6 +198,11 @@ async function startTest(testId) {
   startTimer(new Date(attempt.started_at).getTime() + test.duration_minutes * 60_000);
 }
 function koalaIllustrations(text) {
+  const fruitRow = '🍎 🍎 🍐 🍐 🍐 🍌';
+  if (text.includes(fruitRow)) {
+    const [before, after] = text.split(fruitRow);
+    return escapeHtml(before) + '<span style="display:block;white-space:nowrap;font-size:clamp(24px,8vw,42px);line-height:1.4">' + fruitRow.replaceAll(' ', '') + '</span>' + escapeHtml(after);
+  }
   return escapeHtml(text).replace(/\p{Extended_Pictographic}\uFE0F?/gu, icon =>
     '<span style="display:inline-block;font-size:clamp(2.6rem,11vw,3.3rem);line-height:1.2;vertical-align:middle">' + icon + '</span>');
 }
@@ -280,7 +285,7 @@ async function showResult(attempt, expired = false) {
     const key = keyMap[q.id];
     const chosen = Number((attempt.answers || {})[q.id]);
     const isCorrect = key && chosen === key.correct_index;
-    return `<div class="review-item ${isCorrect ? "correct" : "wrong"}"><strong>${index + 1}. ${escapeHtml(q.prompt)}</strong><span>Răspunsul tău: ${Number.isInteger(chosen) ? escapeHtml(q.options[chosen] ?? "nespecificat") : "nespecificat"}</span><br><span>Corect: ${escapeHtml(q.options[key?.correct_index] ?? "—")}</span>${key?.explanation ? `<br><span>${escapeHtml(key.explanation)}</span>` : ""}</div>`;
+    return `<div class="review-item ${isCorrect ? "correct" : "wrong"}"><strong>${index + 1}. ${escapeHtml(q.prompt)}</strong><span style="${isCorrect ? '' : 'color:#a51f31;font-weight:700'}">${isCorrect ? 'Răspunsul tău' : '✗ Răspuns greșit'}: ${Number.isInteger(chosen) ? escapeHtml(q.options[chosen] ?? "nespecificat") : "nespecificat"}</span><br><span>Corect: ${escapeHtml(q.options[key?.correct_index] ?? "—")}</span>${key?.explanation ? `<br><span>${escapeHtml(key.explanation)}</span>` : ""}</div>`;
   }).join("");
   showView("resultView");
 }
