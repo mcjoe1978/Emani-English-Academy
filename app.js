@@ -1,0 +1,323 @@
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
+
+const SUPABASE_URL = "https://tanroghoaqsjazbsvrpo.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ArVvHdmfT8UR6Bvdrb1Y5g_5uaX_s72";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+
+const $ = (id) => document.getElementById(id);
+const viewIds = ["authView", "appView", "testView", "resultView"];
+let currentUser = null;
+let membership = null;
+let testQuestions = [];
+let answers = {};
+let activeAttempt = null;
+let activeTest = null;
+let currentQuestion = 0;
+let timerHandle = null;
+let saveHandle = null;
+let toastHandle = null;
+
+function showView(id) {
+  viewIds.forEach((view) => $(view).hidden = view !== id);
+}
+function toast(message) {
+  const node = $("toast");
+  node.textContent = message;
+  node.classList.add("show");
+  clearTimeout(toastHandle);
+  toastHandle = setTimeout(() => node.classList.remove("show"), 2800);
+}
+function setNotice(message, isError = false) {
+  const node = $("notice");
+  node.textContent = message;
+  node.classList.toggle("error", isError);
+  node.hidden = !message;
+}
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+function niceDate(value) {
+  if (!value) return "În așteptare";
+  return new Intl.DateTimeFormat("ro-RO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+function errorText(error) {
+  return error?.message || "A apărut o problemă. Încearcă din nou.";
+}
+function setBusy(button, busy, busyText = "Se procesează…") {
+  if (!button.dataset.label) button.dataset.label = button.textContent.trim();
+  button.disabled = busy;
+  button.textContent = busy ? busyText : button.dataset.label;
+}
+async function loadMembership(user) {
+  const { data, error } = await supabase.from("academy_members")
+    .select("user_id,role,parent_id").eq("user_id", user.id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Contul nu este încă asociat academiei. Cere configurarea rolului de părinte sau elev.");
+  return data;
+}
+async function loadApp() {
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) { showView("authView"); return; }
+  currentUser = user;
+  try {
+    membership = await loadMembership(user);
+    $("accountLabel").textContent = user.email || "Cont autentificat";
+    $("accountArea").hidden = false;
+    $("authView").hidden = true;
+    $("appView").hidden = false;
+    $("testView").hidden = true;
+    $("resultView").hidden = true;
+    setNotice("");
+    if (membership.role === "parent") {
+      $("roleLabel").textContent = "SPAȚIUL LUI LUCI";
+      $("welcomeTitle").textContent = "Bună, Luci.";
+      $("parentView").hidden = false;
+      $("studentView").hidden = true;
+      await loadParent();
+    } else {
+      $("roleLabel").textContent = "SPAȚIUL EMEI";
+      $("welcomeTitle").textContent = "Bună, Ema!";
+      $("parentView").hidden = true;
+      $("studentView").hidden = false;
+      await loadStudent();
+    }
+  } catch (error) {
+    setNotice(errorText(error), true);
+    $("authView").hidden = true;
+    $("appView").hidden = false;
+  }
+}
+async function loadParent() {
+  const [bankRes, childrenRes, testsRes, attemptsRes] = await Promise.all([
+    supabase.rpc("academy_bank_summary"),
+    supabase.from("academy_members").select("user_id,role,parent_id").eq("parent_id", currentUser.id).eq("role", "student"),
+    supabase.from("academy_tests").select("id,title,duration_minutes,deadline,published,student_id").eq("parent_id", currentUser.id),
+    supabase.from("academy_attempts").select("id,test_id,student_id,score,submitted_at,started_at").order("started_at", { ascending: false }).limit(50)
+  ]);
+  if (bankRes.error) throw bankRes.error;
+  if (childrenRes.error) throw childrenRes.error;
+  if (testsRes.error) throw testsRes.error;
+  if (attemptsRes.error) throw attemptsRes.error;
+
+  const bank = Array.isArray(bankRes.data) ? bankRes.data[0] : bankRes.data;
+  const children = childrenRes.data || [];
+  const tests = testsRes.data || [];
+  const attempts = attemptsRes.data || [];
+  $("bankCount").textContent = bank?.approved_questions ?? 0;
+  $("testCount").textContent = tests.length;
+  $("generateBtn").disabled = children.length === 0 || Number(bank?.approved_questions || 0) < Number($("questionCount").value);
+  $("generateBtn").title = children.length === 0 ? "Nu există încă un cont de elev asociat." :
+    Number(bank?.approved_questions || 0) < Number($("questionCount").value) ? "Nu sunt suficiente întrebări aprobate pentru această variantă." : "";
+  if (Number(bank?.approved_questions || 0) === 0) {
+    setNotice("Banca are 500 de ciorne, dar momentan 0 întrebări aprobate. Generatorul rămâne oprit până la validarea curriculară; nu folosim automat întrebări neverificate.");
+  }
+  $("lastScore").textContent = attempts.find((a) => a.submitted_at)?.score ?? "—";
+  $("lastScoreLabel").textContent = attempts.find((a) => a.submitted_at) ? "puncte la ultimul test încheiat" : "încă nu există teste încheiate";
+  $("parentResults").innerHTML = attempts.length ? attempts.filter((a) => a.submitted_at).slice(0, 5).map((a) => {
+    const test = tests.find((t) => t.id === a.test_id);
+    return `<div class="result-row"><div><h3>${escapeHtml(test?.title || "Test KOALA")}</h3><p>${niceDate(a.submitted_at)}</p></div><span class="badge">${a.score ?? 0} puncte</span></div>`;
+  }).join("") : '<p class="empty-state">Încă nu există rezultate. Atribuie primul test după ce banca este validată.</p>';
+  $("parentTests").innerHTML = renderTests(tests, attempts, true);
+}
+function renderTests(tests, attempts, isParent = false) {
+  if (!tests.length) return '<p class="empty-state">Nu există teste aici momentan.</p>';
+  return tests.map((test) => {
+    const attempt = attempts.find((a) => a.test_id === test.id);
+    const status = attempt?.submitted_at ? "Finalizat" : attempt ? "Început" : test.published ? "De rezolvat" : "Ciornă";
+    const action = isParent ? "" : `<button class="button button-primary" data-start-test="${test.id}" type="button">${attempt?.submitted_at ? "Vezi rezultatul" : attempt ? "Continuă" : "Începe testul"}</button>`;
+    return `<article class="test-row"><div><h3>${escapeHtml(test.title)}</h3><p>${test.duration_minutes} min · ${niceDate(test.deadline)}</p></div><div class="row-right"><span class="badge">${status}</span>${action ? `<div style="margin-top:8px">${action}</div>` : ""}</div></article>`;
+  }).join("");
+}
+async function loadStudent() {
+  const [testsRes, attemptsRes] = await Promise.all([
+    supabase.from("academy_tests").select("id,title,duration_minutes,deadline,published,student_id").eq("student_id", currentUser.id).eq("published", true),
+    supabase.from("academy_attempts").select("id,test_id,student_id,score,submitted_at,started_at").eq("student_id", currentUser.id).order("started_at", { ascending: false }).limit(50)
+  ]);
+  if (testsRes.error) throw testsRes.error;
+  if (attemptsRes.error) throw attemptsRes.error;
+  const tests = testsRes.data || [];
+  const attempts = attemptsRes.data || [];
+  $("studentTests").innerHTML = renderTests(tests, attempts);
+  $("studentResults").innerHTML = attempts.filter((a) => a.submitted_at).length
+    ? attempts.filter((a) => a.submitted_at).slice(0, 8).map((a) => {
+      const test = tests.find((t) => t.id === a.test_id);
+      return `<div class="result-row"><div><h3>${escapeHtml(test?.title || "Test KOALA")}</h3><p>${niceDate(a.submitted_at)}</p></div><span class="badge">${a.score ?? 0} puncte</span></div>`;
+    }).join("")
+    : '<p class="empty-state">Rezultatele testelor tale vor apărea aici.</p>';
+}
+async function generateTest(event) {
+  event.preventDefault();
+  const button = $("generateBtn");
+  const count = Number($("questionCount").value);
+  setBusy(button, true, "Pregătesc testul…");
+  try {
+    const { data: children, error: childrenError } = await supabase.from("academy_members")
+      .select("user_id").eq("parent_id", currentUser.id).eq("role", "student").limit(1);
+    if (childrenError) throw childrenError;
+    if (!children?.length) throw new Error("Contul Emei nu este asociat contului de părinte.");
+    const { data, error } = await supabase.rpc("academy_generate_test", {
+      p_student: children[0].user_id,
+      p_count: count,
+      p_title: $("testTitle").value.trim() || null
+    });
+    if (error) throw error;
+    toast("Testul a fost creat și sincronizat.");
+    $("testTitle").value = "";
+    await loadParent();
+  } catch (error) {
+    setNotice(errorText(error), true);
+  } finally {
+    button.dataset.label = 'Generează pentru Ema ↗';
+    button.disabled = false;
+    await loadParent().catch(() => {});
+  }
+}
+async function startTest(testId) {
+  const { data: test, error: testError } = await supabase.from("academy_tests")
+    .select("id,title,duration_minutes,deadline,published").eq("id", testId).single();
+  if (testError) throw testError;
+  const { data: attempt, error: attemptError } = await supabase.rpc("academy_start_test", { p_test: testId });
+  if (attemptError) throw attemptError;
+  activeTest = test;
+  activeAttempt = attempt;
+  const { data: questions, error: questionsError } = await supabase.from("academy_questions")
+    .select("id,position,prompt,options,skill").eq("test_id", testId).order("position");
+  if (questionsError) throw questionsError;
+  if (!questions?.length) throw new Error("Testul nu conține întrebări.");
+  testQuestions = questions;
+  if (attempt.submitted_at) { await showResult(attempt); return; }
+  answers = attempt.answers || {};
+  currentQuestion = 0;
+  $("testTitleDisplay").textContent = test.title;
+  showView("testView");
+  renderQuestion();
+  startTimer(new Date(attempt.started_at).getTime() + test.duration_minutes * 60_000);
+}
+function renderQuestion() {
+  const question = testQuestions[currentQuestion];
+  const count = testQuestions.length;
+  $("questionPosition").textContent = `${currentQuestion + 1} / ${count}`;
+  $("progressBar").style.width = `${Math.round((currentQuestion + 1) / count * 100)}%`;
+  $("previousBtn").disabled = currentQuestion === 0;
+  $("nextBtn").hidden = currentQuestion === count - 1;
+  $("submitBtn").hidden = currentQuestion !== count - 1;
+  const selected = answers[question.id];
+  $("questionCard").innerHTML = `
+    <p class="eyebrow">${escapeHtml(question.skill || "ÎNTREBARE")} · ÎNTREBAREA ${currentQuestion + 1}</p>
+    <h2>${escapeHtml(question.prompt)}</h2>
+    <div class="answer-options">${question.options.map((option, index) => `
+      <label class="answer-option ${Number(selected) === index ? "selected" : ""}">
+        <input type="radio" name="answer" value="${index}" ${Number(selected) === index ? "checked" : ""}>
+        <span>${escapeHtml(option)}</span>
+      </label>`).join("")}</div>`;
+  $("questionCard").querySelectorAll('input[name="answer"]').forEach((input) => {
+    input.addEventListener("change", () => {
+      answers[question.id] = Number(input.value);
+      renderQuestion();
+      scheduleSave();
+    });
+  });
+}
+function scheduleSave() {
+  clearTimeout(saveHandle);
+  saveHandle = setTimeout(() => saveAnswers().catch(() => toast("Răspunsul va fi sincronizat la următoarea salvare.")), 450);
+}
+async function saveAnswers() {
+  if (!activeAttempt || activeAttempt.submitted_at) return;
+  const { data, error } = await supabase.rpc("academy_save_answers", { p_attempt: activeAttempt.id, p_answers: answers });
+  if (error) throw error;
+  activeAttempt = data;
+  $("syncState").innerHTML = '<span class="sync-dot"></span> Salvat';
+}
+function startTimer(deadlineMs) {
+  clearInterval(timerHandle);
+  const tick = async () => {
+    const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+    $("timerLabel").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+    if (seconds <= 0) {
+      clearInterval(timerHandle);
+      await submitTest(true);
+    }
+  };
+  tick();
+  timerHandle = setInterval(tick, 1000);
+}
+async function submitTest(expired = false) {
+  clearInterval(timerHandle);
+  clearTimeout(saveHandle);
+  try {
+    const { data, error } = await supabase.rpc("academy_submit_test", {
+      p_attempt: activeAttempt.id, p_answers: answers
+    });
+    if (error) throw error;
+    activeAttempt = data;
+    await showResult(data, expired);
+  } catch (error) {
+    setNotice(errorText(error), true);
+    startTimer(Date.now() + 30_000);
+  }
+}
+async function showResult(attempt, expired = false) {
+  clearInterval(timerHandle);
+  const { data: keys, error } = await supabase.from("academy_answer_keys")
+    .select("question_id,correct_index,explanation,study_reference")
+    .in("question_id", testQuestions.map((q) => q.id));
+  if (error && testQuestions.length) throw error;
+  const keyMap = Object.fromEntries((keys || []).map((key) => [key.question_id, key]));
+  const total = testQuestions.length || Object.keys(attempt.answers || {}).length;
+  $("resultScore").textContent = `${attempt.score ?? 0} / ${total}`;
+  $("resultMessage").textContent = expired ? "Timpul a expirat. Răspunsurile salvate au fost trimise." :
+    attempt.score === total ? "Excelent! Ai răspuns corect la toate." : "Bravo că ai dus testul până la capăt. Hai să vedem ce ai descoperit.";
+  $("answerReview").innerHTML = testQuestions.map((q, index) => {
+    const key = keyMap[q.id];
+    const chosen = Number((attempt.answers || {})[q.id]);
+    const isCorrect = key && chosen === key.correct_index;
+    return `<div class="review-item ${isCorrect ? "correct" : "wrong"}"><strong>${index + 1}. ${escapeHtml(q.prompt)}</strong><span>Răspunsul tău: ${Number.isInteger(chosen) ? escapeHtml(q.options[chosen] ?? "nespecificat") : "nespecificat"}</span><br><span>Corect: ${escapeHtml(q.options[key?.correct_index] ?? "—")}</span>${key?.explanation ? `<br><span>${escapeHtml(key.explanation)}</span>` : ""}</div>`;
+  }).join("");
+  showView("resultView");
+}
+async function returnHome() {
+  clearInterval(timerHandle);
+  showView("appView");
+  await (membership.role === "parent" ? loadParent() : loadStudent());
+}
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("loginForm").querySelector('button[type="submit"]');
+  setBusy(button, true, "Se conectează…");
+  $("authMessage").textContent = "";
+  try {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $("email").value.trim(), password: $("password").value
+    });
+    if (error) throw error;
+    $("password").value = "";
+    await loadApp();
+  } catch (error) {
+    $("authMessage").textContent = errorText(error);
+  } finally { button.dataset.label = "Autentificare →"; button.disabled = false; }
+});
+$("generateForm").addEventListener("submit", generateTest);
+$("questionCount").addEventListener("change", () => loadParent().catch((e) => setNotice(errorText(e), true)));
+$("signOutBtn").addEventListener("click", async () => { await supabase.auth.signOut(); currentUser = null; membership = null; $("accountArea").hidden = true; showView("authView"); });
+$("previousBtn").addEventListener("click", () => { currentQuestion = Math.max(0, currentQuestion - 1); renderQuestion(); });
+$("nextBtn").addEventListener("click", () => { currentQuestion = Math.min(testQuestions.length - 1, currentQuestion + 1); renderQuestion(); });
+$("submitBtn").addEventListener("click", () => submitTest(false));
+$("backBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
+$("resultBackBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-start-test]");
+  if (!button) return;
+  button.disabled = true;
+  try { await startTest(button.dataset.startTest); }
+  catch (error) { setNotice(errorText(error), true); button.disabled = false; }
+});
+supabase.auth.onAuthStateChange((_event, session) => {
+  if (session?.user && !currentUser) queueMicrotask(() => loadApp());
+});
+loadApp().catch((error) => { showView("authView"); $("authMessage").textContent = errorText(error); });
+
