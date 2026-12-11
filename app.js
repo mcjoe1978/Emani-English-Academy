@@ -321,3 +321,21 @@ supabase.auth.onAuthStateChange((_event, session) => {
 });
 loadApp().catch((error) => { showView("authView"); $("authMessage").textContent = errorText(error); });
 
+
+const practiceButton = document.createElement('button');
+practiceButton.type = 'button';
+practiceButton.className = 'button button-primary';
+practiceButton.textContent = 'Generează un test nou';
+$('studentTests').before(practiceButton);
+practiceButton.addEventListener('click', async () => {
+  setBusy(practiceButton, true, 'Se generează…');
+  try {
+    const { data, error } = await supabase.rpc('academy_generate_test', {
+      p_student: currentUser.id, p_count: 10, p_title: 'Antrenamentul meu · ' + new Date().toLocaleString('ro-RO')
+    });
+    if (error) throw error;
+    await loadStudent();
+    await startTest(data[0].test_id);
+  } catch (error) { setNotice(errorText(error), true); }
+  finally { setBusy(practiceButton, false); }
+});
