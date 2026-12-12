@@ -552,10 +552,11 @@ async function quiz(mode,concept,prompt,choices,explanation,next){exercise.repla
           b.textContent = (right ? '✓ ' : '✗ ') + b.textContent;
         }
       } const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Greșit. Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
-control(menu,'Vocabular',()=>{
-  let level='starters', remaining=[];
-  const names={starters:'Pre A1 Starters',movers:'A1 Movers'};
-  const cardBank=()=>VOCABULARY[level];
+control(menu,'Vocabular A1',()=>{
+  let remaining=[];
+  // Merge identical cards across the two source lists without collapsing different meanings.
+  const cardsByKey=new Map(Object.values(VOCABULARY).flat().map(card=>[JSON.stringify(card),card]));
+  const cardBank=[...cardsByKey.values()].sort((a,b)=>a[0].localeCompare(b[0],'en'));
   const label=(tag,value,parent)=>{
     const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
   };
@@ -563,27 +564,20 @@ control(menu,'Vocabular',()=>{
   const variants=value=>clean(value).replace(/\([^)]*\)/g,'').split(/\s*[\/;,]\s*/).map(x=>x.trim()).filter(Boolean);
   function selection(){
     exercise.replaceChildren();
-    label('h3','Vocabular Cambridge',exercise);
-    const field=document.createElement('label');
-    field.textContent='Nivel: ';
-    const choice=document.createElement('select');
-    for(const id of Object.keys(names))choice.add(new Option(names[id],id));
-    choice.value=level;
-    field.append(choice);exercise.append(field);
+    label('h3','Vocabular A1',exercise);
     const info=label('p','',exercise);
     const actions=document.createElement('div');exercise.append(actions);
     const begin=control(actions,'Exersează 10 fișe',()=>round());
     control(actions,'Vezi lista completă',()=>study());
     function update(){
-      info.textContent=cardBank().length+' fișe în listă. Prenumele sunt doar pentru consultare.';
+      info.textContent=cardBank.length+' fișe în listă. Prenumele sunt doar pentru consultare.';
       begin.textContent=remaining.length&&remaining.length<10?'Exersează '+remaining.length+' fișe':'Exersează 10 fișe';
     }
-    choice.onchange=()=>{level=choice.value;remaining=[];update();};
     update();
   }
   function study(){
     exercise.replaceChildren();
-    label('h3','Lista completă · '+names[level],exercise);
+    label('h3','Lista completă · A1',exercise);
     control(exercise,'Înapoi la Vocabular',selection);
     const field=document.createElement('label');field.textContent='Caută în engleză sau română';
     const query=document.createElement('input');query.type='search';query.autocomplete='off';
@@ -595,7 +589,7 @@ control(menu,'Vocabular',()=>{
     function draw(countShown){
       limit=countShown;
       const q=clean(query.value.trim());
-      const rows=cardBank().filter(([en,ro])=>!q||clean(en+' '+ro).includes(q));
+      const rows=cardBank.filter(([en,ro])=>!q||clean(en+' '+ro).includes(q));
       const shown=rows.slice(0,limit);
       list.replaceChildren();
       for(const [en,ro,hint] of shown)label('li',en+(hint?' ('+hint+')':'')+' = '+ro,list);
@@ -606,7 +600,7 @@ control(menu,'Vocabular',()=>{
     query.oninput=()=>draw(30);draw(30);
   }
   function round(){
-    const bank=cardBank().filter(card=>card[3]!=='name');
+    const bank=cardBank.filter(card=>card[3]!=='name');
     if(!remaining.length)remaining=shuffle(bank);
     const cards=remaining.splice(0,10);
     let at=0,score=0;
@@ -624,7 +618,7 @@ control(menu,'Vocabular',()=>{
         remaining.unshift(...cards.slice(at));
         selection();
       });
-      label('p',names[level]+' · '+(at+1)+'/'+cards.length,exercise);
+      label('p','A1 · '+(at+1)+'/'+cards.length,exercise);
       label('h3','Ce înseamnă „'+en+'”?',exercise);
       if(hint)label('p','Context: '+hint,exercise);
       const answers=new Set(bank.filter(row=>row[0].toLowerCase()===en.toLowerCase())
