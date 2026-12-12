@@ -267,8 +267,12 @@ function koalaIllustrations(text) {
     const [before, after] = text.split(fruitRow);
     return escapeHtml(before) + '<span style="display:block;white-space:nowrap;font-size:clamp(24px,8vw,42px);line-height:1.4">' + fruitRow.replaceAll(' ', '') + '</span>' + escapeHtml(after);
   }
-  return escapeHtml(text).replace(/\p{Extended_Pictographic}\uFE0F?/gu, icon =>
-    '<span style="display:inline-block;font-size:clamp(2.6rem,11vw,3.3rem);line-height:1.2;vertical-align:middle">' + icon + '</span>');
+  const iconHTML = value => escapeHtml(value).replace(/\p{Extended_Pictographic}\uFE0F?/gu, icon =>
+    '<span style="display:inline-block;font-size:clamp(2rem,8vw,3rem);line-height:1.2;vertical-align:middle">'+icon+'</span>');
+  const chunks = String(text).split(/\n\s*\n/);
+  if(chunks.length===1)return iconHTML(chunks[0]);
+  return chunks.map((chunk,i)=>'<span style="display:block;'+(i?'margin-top:.45em':'')+'">'+
+    iconHTML(chunk)+'</span>').join('');
 }
 
 function editable(run) {
