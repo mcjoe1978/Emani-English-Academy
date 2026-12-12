@@ -33,3 +33,9 @@ Verificat local cu date simulate — listă goală, două simulări începute, u
 Patru butoane egale în două rânduri. Sus sunt simulările KOALA și Cambridge, jos Vocabular A1 și Învață gramatică. Cambridge deschide antrenamentul existent, fără „A1 Movers” în meniu.
 
 Verificat în Chromium la 320, 375, 393, 430 și 1024 px — dimensiuni egale, fără depășire orizontală, Cambridge deschide exercițiile. Rămân de verificat pe iPhone microfonul și reluarea simulării KOALA.
+
+## Vocabular A1 · topics1
+
+Lista completă reunește Starters și Movers în 21 de categorii tematice și 12 grupe gramaticale din PDF. Cele 999 de fișe unice pot apărea în mai multe categorii. Căutarea deschide grupurile cu rezultate. Rundele mixte de 10 rămân disponibile.
+
+Verificat în Chromium la 375 px — 33 de grupuri, 999 de fișe unice, 47 la Animale, căutare, revenire și pornire rundă. La schimbarea ordinii datelor trebuie actualizați indicii VOCAB_TOPICS. Urmează verificarea pe iPhone, inclusiv Speaking și reluarea KOALA.

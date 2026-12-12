@@ -1,4 +1,4 @@
-import { VOCABULARY } from './vocabulary-data.js?v=20261212-vocab1';
+import { VOCABULARY, VOCAB_TOPICS } from './vocabulary-data.js?v=20261212-topics1';
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 
 const SUPABASE_URL = "https://tanroghoaqsjazbsvrpo.supabase.co";
@@ -613,21 +613,39 @@ control(menu,'Vocabular A1',()=>{
     const query=document.createElement('input');query.type='search';query.autocomplete='off';
     query.placeholder='Ex.: pencil sau creion';field.append(query);exercise.append(field);
     const count=label('p','',exercise);count.setAttribute('aria-live','polite');
-    const list=document.createElement('ul');exercise.append(list);
-    const more=control(exercise,'Arată mai multe',()=>draw(limit+30));
-    let limit=30;
-    function draw(countShown){
-      limit=countShown;
+    const list=document.createElement('div');exercise.append(list);
+    const source=Object.values(VOCABULARY).flat();
+    const topics=VOCAB_TOPICS.map(([title,section,indices])=>{
+      const members=new Set(indices.map(i=>cardsByKey.get(JSON.stringify(source[i]))));
+      return {title,section,cards:cardBank.filter(c=>members.has(c))};
+    });
+    function draw(){
       const q=clean(query.value.trim());
-      const rows=cardBank.filter(([en,ro])=>!q||clean(en+' '+ro).includes(q));
-      const shown=rows.slice(0,limit);
+      const found=new Set();
+      let heading='';
       list.replaceChildren();
-      for(const [en,ro,hint] of shown)label('li',en+(hint?' ('+hint+')':'')+' = '+ro,list);
-      count.textContent=shown.length+' din '+rows.length+' fișe';
-      more.hidden=shown.length>=rows.length;
-      more.style.display=more.hidden?'none':'';
+      for(const {title,section,cards} of topics){
+        const rows=cards.filter(([en,ro,hint])=>!q||clean(title+' '+en+' '+ro+' '+hint).includes(q));
+        if(!rows.length)continue;
+        if(heading!==section){heading=section;label('h3',section,list);}
+        const group=document.createElement('details');
+        group.className='vocab-topic';
+        const summary=label('summary',title,group);
+        label('span',String(rows.length),summary);
+        const entries=document.createElement('ul');
+        for(const card of rows){
+          found.add(card);
+          const [en,ro,hint]=card;
+          const item=label('li','',entries);
+          label('strong',en,item).lang='en';
+          item.append((hint?' ('+hint+')':'')+' — '+ro);
+        }
+        group.append(entries);group.open=!!q;list.append(group);
+      }
+      count.textContent=!found.size?'Nicio fișă găsită. Încearcă alt cuvânt.':
+        found.size+' din '+cardBank.length+' fișe unice. Unele apar în mai multe categorii.';
     }
-    query.oninput=()=>draw(30);draw(30);
+    query.oninput=draw;draw();
   }
   function round(){
     const bank=cardBank.filter(card=>card[3]!=='name');
