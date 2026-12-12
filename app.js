@@ -128,10 +128,19 @@ function renderTests(tests, attempts, isParent = false) {
     const attempt = attempts.find((a) => a.test_id === test.id);
     const status = attempt?.submitted_at ? "Finalizat" : attempt ? "Început" : test.published ? "De rezolvat" : "Ciornă";
     const action = isParent ? "" : `<button class="button button-primary" data-start-test="${test.id}" type="button">${attempt?.submitted_at ? "Vezi rezultatul" : attempt ? "Continuă" : "Începe testul"}</button>`;
-    return `<article class="test-row"><div><h3>${escapeHtml(test.title)}</h3><p>${test.duration_minutes} min · ${niceDate(test.deadline)}</p></div><div class="row-right"><span class="badge">${status}</span>${action ? `<div style="margin-top:8px">${action}</div>` : ""}</div></article>`;
+    return `<article class="test-row"><div><h3>${escapeHtml(test.title)}</h3><p>${test.duration_minutes} min${test.deadline ? " · "+niceDate(test.deadline) : ""}</p></div><div class="row-right"><span class="badge">${status}</span>${action ? `<div style="margin-top:8px">${action}</div>` : ""}</div></article>`;
   }).join("");
 }
+function resumableTest(tests, attempts) {
+  // Attempts arrive newest first. Never fall back to an older unfinished test.
+  const latest = attempts[0];
+  if (!latest?.started_at || latest.submitted_at) return "";
+  const test = tests.find(t => t.id === latest.test_id);
+  return test ? renderTests([test], [latest]) : "";
+}
+let studentListVersion = 0;
 async function loadStudent() {
+  const version = ++studentListVersion;
   const [testsRes, attemptsRes] = await Promise.all([
     supabase.from("academy_tests").select("id,title,duration_minutes,deadline,published,student_id").eq("student_id", currentUser.id).eq("published", true),
     supabase.from("academy_attempts").select("id,test_id,student_id,score,submitted_at,started_at").eq("student_id", currentUser.id).order("started_at", { ascending: false }).limit(50)
@@ -140,7 +149,8 @@ async function loadStudent() {
   if (attemptsRes.error) throw attemptsRes.error;
   const tests = testsRes.data || [];
   const attempts = attemptsRes.data || [];
-  $("studentTests").innerHTML = renderTests(tests, attempts);
+  if (version !== studentListVersion) return;
+  $("studentTests").innerHTML = resumableTest(tests, attempts);
   $("studentResults").innerHTML = attempts.filter((a) => a.submitted_at).length
     ? attempts.filter((a) => a.submitted_at).slice(0, 8).map((a) => {
       const test = tests.find((t) => t.id === a.test_id);
@@ -545,6 +555,8 @@ practiceButton.addEventListener('click', async () => {
     if (error) throw error;
     const test=Array.isArray(data)?data[0]:data;
     if (!test?.test_id || Number(test.item_count)!==35 || Number(test.duration_minutes)!==45) throw new Error("Simularea de 35 de întrebări nu a putut fi confirmată.");
+    ++studentListVersion;
+    $("studentTests").replaceChildren();
     await startTest(test.test_id);
   } catch (error) { setNotice(errorText(error), true); }
   finally { setBusy(practiceButton, false); }

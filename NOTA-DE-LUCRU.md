@@ -21,3 +21,9 @@ Deschis — verificarea pe Safari cu microfon real. Următorul pas este parcurge
 Rezolvat — la „What fruit…?” acceptăm numele fructului și răspunsuri scurte precum „First basket, two apples”. Dacă apar coșul și cantitatea, verificăm și aceste detalii. Oferim propoziția completă ca model. Formulările neclare pot fi reluate.
 
 Verificat local — 36 de cazuri pentru ambele coșuri și simulările de microfon. Deschis — transcrierea reală pe Safari. Urmează proba cu „First basket, two apples” și „Second basket, two pears” pe iPhone, inclusiv compararea textului afișat cu ce s-a spus.
+
+## KOALA · resume1
+
+În pagina elevului apare doar ultima încercare dacă este încă deschisă. Generarea confirmată elimină imediat cardul precedent. După finalizare nu reapar simulări vechi. Rezultatele și istoricul părintelui rămân disponibile.
+
+Verificat local cu date simulate — listă goală, două simulări începute, ultima finalizată, test lipsă, fără dată de început, istoric părinte. Urmează verificarea în cont pe iPhone, inclusiv revenirea după finalizare. Rămâne deschisă proba Speaking în Safari.
