@@ -64,3 +64,6 @@
 .grammar .incorrect {color:#a51f31}
 .grammar > button {margin:6px 6px 6px 0}
 .grammar .grammar-back {background:transparent;color:var(--forest);text-decoration:underline}
+.grammar summary small {display:block;margin:7px 0 0;font-weight:500;line-height:1.4}
+.grammar summary progress {display:block;height:10px;margin-top:6px;pointer-events:none}
+.grammar > small {display:block;color:var(--forest);margin:6px 0}

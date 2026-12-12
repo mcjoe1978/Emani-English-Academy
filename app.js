@@ -708,6 +708,7 @@ control(menu,'A1 Vocabulary',()=>{
   selection();
 });
 
+const grammarSessions=new Map();
 control(menu,'A1–A2 Grammar',()=>{
   const root=document.createElement('section');
   root.lang='en';root.className='grammar';
@@ -720,12 +721,96 @@ control(menu,'A1–A2 Grammar',()=>{
     const heading=add('h3',title);heading.tabIndex=-1;heading.focus({preventScroll:true});
     if(root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'});
   }
+  const owner=currentUser.id;
+  const cacheKey='emani:grammar:history:1:'+owner;
+  const legacy=new Map([['are / is',13],['A sau an?',2],['has / have',11],['play / plays',11],['There is sau there are?',16]]);
+  const concepts=new Map();
+  for(const t of grammar){
+    concepts.set(t.title,{topic:t.id});
+    t.groups.forEach((g,rule)=>g.forEach((q,i)=>{
+      const name=t.title+' | '+rule+'.'+i;
+      concepts.set(name,{topic:t.id,rule,q});
+      q.concept=name;
+    }));
+  }
+  for(const [name,topic] of legacy)concepts.set(name,{topic});
+  let sync='Loading your progress…';
+  if(!grammarSessions.has(owner)){
+    let saved=[];
+    try{saved=JSON.parse(localStorage.getItem(cacheKey));}catch{}
+    grammarSessions.set(owner,Array.isArray(saved)?saved.filter(r=>r&&concepts.has(r.concept)):[]);
+  }
+  const history=grammarSessions.get(owner);
+  function merge(rows){
+    const unique=new Map();
+    for(const row of [...rows,...history]){
+      if(concepts.has(row.concept)&&typeof row.correct==='boolean'&&!unique.has(row.id))unique.set(row.id,row);
+    }
+    const sizes=new Map();
+    const trimmed=[...unique.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).filter(row=>{
+      const id=concepts.get(row.concept).topic;
+      sizes.set(id,(sizes.get(id)||0)+1);
+      return sizes.get(id)<=10;
+    });
+    history.splice(0,history.length,...trimmed);
+    try{localStorage.setItem(cacheKey,JSON.stringify(history.filter(r=>!r.pending)));}catch{}
+  }
+  const recent=t=>history.filter(r=>concepts.get(r.concept).topic===t.id);
+  async function loadHistory(){
+    try{
+      for(let offset=0;currentUser?.id===owner;offset+=500){
+        const {data,error}=await bounded(supabase.from('academy_practice_log')
+          .select('id,concept,correct,created_at').eq('student_id',owner).eq('mode','Gramatică')
+          .order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499));
+        if(error)throw error;
+        merge(data);
+        if(data.length<500||history.length===grammar.length*10)break;
+      }
+      sync='';
+    }catch{sync='Could not load online progress. Using results on this device.';}
+    refresh();
+  }
+  let refresh=()=>{};
+  function adaptiveSet(last){
+    const used=new Set(last),chosen=[],perTopic=new Map(),perRule=new Map();
+    const ranked=shuffle(grammar).flatMap(t=>{
+      const rows=recent(t);
+      const errors=rows.reduce((n,r,i)=>n+(r.correct?0:10-i),0);
+      return shuffle(t.groups).map(group=>{
+        const attempts=rows.filter(r=>group.includes(concepts.get(r.concept).q));
+        const latest=attempts[0];
+        const gap=latest&&!latest.correct?100:0;
+        const pool=shuffle(group).filter(q=>!used.has(q.prompt));
+        const seen=q=>attempts.some(r=>r.concept===q.concept);
+        pool.sort((a,b)=>Number(seen(a))-Number(seen(b))+2*(Number(a.concept===latest?.concept)-Number(b.concept===latest?.concept)));
+        return {t,group,pool,priority:gap+(latest?.correct?0:errors),coverage:rows.length};
+      });
+    });
+    function take(item,max){
+      const {t,group,pool}=item;
+      if(!pool.length||(perTopic.get(t)||0)>=max||(perRule.get(group)||0)>=2)return;
+      chosen.push(pool.shift());
+      perTopic.set(t,(perTopic.get(t)||0)+1);
+      perRule.set(group,(perRule.get(group)||0)+1);
+    }
+    // Reserve at least four questions for less practised lessons.
+    ranked.sort((a,b)=>b.priority-a.priority);
+    for(let pass=0;pass<2;pass++)for(const item of ranked){
+      if(chosen.length<6&&item.priority)take(item,3);
+    }
+    ranked.sort((a,b)=>a.coverage-b.coverage);
+    for(const item of ranked)if(chosen.length<10)take(item,1);
+    return shuffle(chosen);
+  }
   function home(){
     page('A1–A2 Grammar');
-    add('p','Pick a lesson or try 10 questions from different topics.');
+    const note=add('p','');
+    control(root,'Adaptive test · 10 questions',()=>start(null,true));
+    const status=add('small','');status.setAttribute('role','status');
     control(root,'Mixed test · 10 questions',()=>start());
     const search=add('input','');search.type='search';search.placeholder='Find a lesson';search.setAttribute('aria-label','Find a lesson');
     const count=add('p','');count.setAttribute('role','status');
+    add('p','Each bar shows how many of your last 10 answers in that lesson were correct.');
     const list=add('div','');
     function draw(){
       list.replaceChildren();
@@ -734,13 +819,28 @@ control(menu,'A1–A2 Grammar',()=>{
       count.textContent=matches.length?matches.length+' of '+grammar.length+' lessons':'No lessons found. Try another word.';
       for(const topic of matches){
         const group=add('details','',list);group.className='vocab-topic';
-        add('summary',topic.title,group);
+        const summary=add('summary',topic.title,group);
+        const info=add('small','',summary);
+        const rows=recent(topic),right=rows.filter(r=>r.correct).length;
+        info.textContent=rows.length?right+' / '+rows.length+' correct · '+Math.round(100*right/rows.length)+'%':'Not started';
+        if(rows.length){
+          const bar=add('progress','',summary);
+          bar.max=rows.length;bar.value=right;bar.setAttribute('aria-label',topic.title+' accuracy');
+        }
         add('p',topic.rule,group);
         add('p','Example: '+topic.example,group);
         control(group,'Practise · 10 questions',()=>start(topic));
       }
     }
-    search.oninput=draw;draw();
+    refresh=()=>{
+      if(!list.isConnected)return;
+      status.textContent=sync;
+      note.textContent=history.some(r=>!r.correct)?'Your adaptive test reviews tricky rules and includes new practice.':'Try an adaptive test. Start with a mix of lessons and see what to practise next.';
+      const open=[...list.querySelectorAll('details[open]')].map(g=>g.querySelector('summary').firstChild.textContent);
+      draw();
+      for(const g of list.children)if(open.includes(g.querySelector('summary').firstChild.textContent))g.open=true;
+    };
+    search.oninput=draw;refresh();
     const source=add('a','Explore A1–A2 grammar on British Council LearnEnglish');
     source.href='https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2';
     source.target='_blank';source.rel='noopener noreferrer';
@@ -748,12 +848,12 @@ control(menu,'A1–A2 Grammar',()=>{
   function complete(q){
     return q.prompt.replace('___',q.choices[0]==='no article'?'':q.choices[0]).replace(/ +/g,' ');
   }
-  function start(topic){
-    const key='emani:grammar:v1:'+currentUser.id+':'+(topic?.id??'mixed');
+  function start(topic,adaptive=false){
+    const key='emani:grammar:v1:'+owner+':'+(adaptive?'adaptive':topic?.id??'mixed');
     let last=[];
     try{const data=JSON.parse(localStorage.getItem(key));if(Array.isArray(data))last=data;}catch{}
     const fresh=pool=>shuffle(pool.filter(q=>!last.includes(q.prompt)));
-    const questions=topic?shuffle(topic.groups.flatMap(group=>fresh(group).slice(0,2))):
+    const questions=adaptive?adaptiveSet(last):topic?shuffle(topic.groups.flatMap(group=>fresh(group).slice(0,2))):
       shuffle(grammar).slice(0,10).map(t=>fresh(t.groups.flat())[0]);
     try{localStorage.setItem(key,JSON.stringify(questions.map(q=>q.prompt)));}catch{}
     const mistakes=[];
@@ -764,7 +864,8 @@ control(menu,'A1–A2 Grammar',()=>{
       if(!q){
         page('Score: '+(10-mistakes.length)+' / 10');
         add('p',mistakes.length?'Let’s review your answers.':'Excellent! All 10 answers are correct.');
-        control(root,'New test',()=>start(topic));
+        control(root,'New test',()=>start(topic,adaptive));
+        if(!adaptive)control(root,'Adaptive test · 10 questions',()=>start(null,true));
         control(root,'Back to Grammar',home);
         for(const [card,answer] of mistakes){
           add('h4',card.title);
@@ -802,8 +903,16 @@ control(menu,'A1–A2 Grammar',()=>{
           add('p',complete(q),feedback);add('p',q.why,feedback);
           const next=control(feedback,index===10?'See results':'Next',show);
           if(next.getBoundingClientRect().bottom>innerHeight)feedback.scrollIntoView({block:'nearest'});
-          const fail=()=>{unsaved=true;if(feedback.isConnected)warning();};
-          Promise.resolve().then(()=>supabase.from('academy_practice_log').insert({mode:'Gramatică',concept:q.title,correct})).then(({error})=>{if(error)fail();}).catch(fail);
+          const fail=()=>{unsaved=true;pending.pending=false;merge([]);if(feedback.isConnected)warning();};
+          const pending={pending:true,id:crypto.randomUUID(),concept:q.concept,correct,created_at:new Date().toISOString()};
+          merge([pending]);
+          if(currentUser?.id!==owner){fail();return;}
+          bounded(supabase.from('academy_practice_log').insert({student_id:owner,mode:'Gramatică',concept:q.concept,correct})
+            .select('id,concept,correct,created_at').single()).then(({data,error})=>{
+              if(error||!data){fail();return;}
+              const pos=history.indexOf(pending);if(pos!==-1)history.splice(pos,1);
+              merge([data]);
+            }).catch(fail);
         });
       }
       control(root,'Back to Grammar',home).classList.add('grammar-back');
@@ -811,6 +920,7 @@ control(menu,'A1–A2 Grammar',()=>{
     show();
   }
   home();
+  void loadHistory();
 });
 // Original Movers practice: a picnic in the park.
 function moversHome() {

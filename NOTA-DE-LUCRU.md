@@ -51,3 +51,11 @@ Verificat în Chromium la 375 px cu salvarea simulată — lista de 999, căutar
 Sursa temelor este https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2. Cele 18 lecții au explicații, exemple și exerciții originale în engleză. Fiecare are 5 tipare cu câte 4 contexte. Testul ia 2 din fiecare tipar. Mixed test ia 10 teme diferite. Ultimul set se păstrează local pe elev și mod pentru a evita repetarea imediată. Feedbackul și recapitularea funcționează independent de salvarea răspunsurilor.
 
 Verificat în Chromium la 375 px cu salvare simulată — 360 de enunțuri distincte, 38 de teste, blocarea alegerii, scoruri 10/10 și 0/10, recapitulare, fără repetări între două runde consecutive în același mod. Urmează verificarea pe iPhone a unei runde în cont, a microfonului Speaking și a reluării KOALA.
+
+## Grammar · adaptive1
+
+Fiecare lecție afișează acuratețea pe ultimele maximum 10 răspunsuri, inclusiv din teste mixte și adaptive. Istoricul vechi se folosește pentru temele identificabile. „These / This” nu are lecție corespondentă. Noile răspunsuri identifică regula și exemplul în jurnalul elevului. Păstrăm local rezultatele dacă salvarea online eșuează, fără retrimitere automată.
+
+Adaptive test selectează 10 întrebări, până la 6 pentru dificultăți recente și restul din teme mai puțin lucrate. Cel mult 3 întrebări pe lecție și 2 pe regulă. Răspunsul corect scoate regula din prioritatea imediată. Ultimul set adaptiv este exclus în același browser cu stocare disponibilă.
+
+Verificat în Chromium la 375 px cu baza simulată — 12 runde adaptive, exemplu nou pe regula greșită, istoric vechi, scoruri, lipsa repetărilor consecutive, separare între elevi și eroare de salvare. Urmează verificarea în cont pe iPhone a sincronizării, Speaking și reluării KOALA.
