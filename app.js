@@ -11,10 +11,8 @@ const viewIds = ["authView", "appView", "testView", "resultView"];
 let currentUser = null;
 let membership = null;
 let testQuestions = [];
-let answers = {};
-let activeAttempt = null;
-let activeTest = null;
-let currentQuestion = 0;
+let koalaRun = null;
+let koalaOpening = false;
 let timerHandle = null;
 let saveHandle = null;
 let toastHandle = null;
@@ -176,26 +174,91 @@ async function generateTest(event) {
     await loadParent().catch(() => {});
   }
 }
+async function bounded(builder, ms=10000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),ms);
+  try {return await (typeof builder?.abortSignal === "function" ? builder.abortSignal(controller.signal) : builder);}
+  finally {clearTimeout(timeout);}
+}
+function parseIndex(value) {
+  if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+function cleanAnswers(raw, questions) {
+  const clean = {};
+  for (const q of questions) {
+    const n = parseIndex(raw?.[q.id]);
+    if (n !== null && n < q.options.length) clean[q.id] = n;
+  }
+  return clean;
+}
+function stopKoalaView() {
+  clearInterval(timerHandle);
+  clearTimeout(saveHandle);
+  timerHandle = saveHandle = null;
+  koalaRun = null;
+}
+function setTestNotice(run, message, error=false) {
+  if (koalaRun !== run) return;
+  const el = $("testNotice");
+  el.textContent = message;
+  el.hidden = !message;
+  el.classList.toggle("error",error);
+}
+function draft(run) {
+  try {
+    sessionStorage.setItem(run.draftKey,JSON.stringify({answers:run.answers,position:run.position,uncertain:run.uncertain}));
+  } catch {}
+}
+function clearDraft(key) {try {sessionStorage.removeItem(key);} catch {}}
 async function startTest(testId) {
-  const { data: test, error: testError } = await supabase.from("academy_tests")
-    .select("id,title,duration_minutes,deadline,published").eq("id", testId).single();
-  if (testError) throw testError;
-  const { data: attempt, error: attemptError } = await supabase.rpc("academy_start_test", { p_test: testId });
-  if (attemptError) throw attemptError;
-  activeTest = test;
-  activeAttempt = attempt;
-  const { data: questions, error: questionsError } = await supabase.from("academy_questions")
-    .select("id,position,prompt,options,skill").eq("test_id", testId).order("position");
-  if (questionsError) throw questionsError;
-  if (!questions?.length) throw new Error("Testul nu conține întrebări.");
-  testQuestions = questions;
-  if (attempt.submitted_at) { await showResult(attempt); return; }
-  answers = attempt.answers || {};
-  currentQuestion = 0;
-  $("testTitleDisplay").textContent = test.title;
-  showView("testView");
-  renderQuestion();
-  startTimer(new Date(attempt.started_at).getTime() + test.duration_minutes * 60_000);
+  if (koalaOpening || koalaRun || !currentUser || $("appView").hidden) return;
+  koalaOpening = true;
+  const owner = currentUser.id;
+  const canOpen = () => currentUser?.id === owner && !$("appView").hidden;
+  try {
+    const test = await bounded(supabase.from("academy_tests").select("id,title,duration_minutes,deadline,published").eq("id",testId).single());
+    if (!canOpen()) return;
+    if (test.error) throw test.error;
+    const att = await bounded(supabase.rpc("academy_start_test",{p_test:testId}));
+    if (!canOpen()) return;
+    if (att.error) throw att.error;
+    const attempt = Array.isArray(att.data) ? att.data[0] : att.data;
+    if (!attempt?.id) throw new Error("Testul nu a putut fi deschis.");
+    let list;
+    try {
+      list = await bounded(supabase.from("academy_questions").select("id,position,prompt,options,skill").eq("test_id",testId).order("position"));
+    } catch (error) { list={error}; }
+    if (!canOpen()) return;
+    const questions = list.data || [];
+    const key = "emani:koala:draft:"+owner+":"+attempt.id;
+    if (attempt.submitted_at) {
+      clearDraft(key);
+      showResult(attempt,questions);
+      return;
+    }
+    if (list.error) throw list.error;
+    if (!questions.length || questions.some(q=>!Array.isArray(q.options)||q.options.length<2)) throw new Error("Întrebările nu s-au încărcat complet.");
+    const end = Date.parse(attempt.started_at)+Number(test.data.duration_minutes)*60000;
+    const deadline = test.data.deadline ? Date.parse(test.data.deadline) : NaN;
+    if (!Number.isFinite(end)) throw new Error("Durata testului nu a putut fi verificată.");
+    const saved = cleanAnswers(attempt.answers,questions);
+    let local;
+    try {local=JSON.parse(sessionStorage.getItem(key));} catch {}
+    const answers={...saved,...cleanAnswers(local?.answers,questions)};
+    const changed=Object.keys(answers).some(id=>answers[id]!==saved[id]);
+    const position=Number.isInteger(local?.position)&&local.position>=0&&local.position<questions.length?local.position:0;
+    const run={id:attempt.id,owner,questions,answers,position,expires:Number.isFinite(deadline)?Math.min(end,deadline):end,draftKey:key,
+      rev:changed?1:0,savedRev:0,saveFlight:null,uncertain:Boolean(local?.uncertain),sending:false,leaving:false,confirm:false};
+    koalaRun=run;
+    $("testTitleDisplay").textContent=test.data.title;
+    setTestNotice(run,run.uncertain?"Verifică dacă testul a fost primit înainte de a trimite din nou.":"");
+    showView("testView");
+    renderQuestion(run);
+    startTimer(run);
+    if(changed&&!run.uncertain&&Date.now()<run.expires)scheduleSave(run);
+  } finally {koalaOpening=false;}
 }
 function koalaIllustrations(text) {
   const fruitRow = '🍎 🍎 🍐 🍐 🍐 🍌';
@@ -206,93 +269,210 @@ function koalaIllustrations(text) {
   return escapeHtml(text).replace(/\p{Extended_Pictographic}\uFE0F?/gu, icon =>
     '<span style="display:inline-block;font-size:clamp(2.6rem,11vw,3.3rem);line-height:1.2;vertical-align:middle">' + icon + '</span>');
 }
-function renderQuestion() {
-  const question = testQuestions[currentQuestion];
-  const count = testQuestions.length;
-  $("questionPosition").textContent = `${currentQuestion + 1} / ${count}`;
-  $("progressBar").style.width = `${Math.round((currentQuestion + 1) / count * 100)}%`;
-  $("previousBtn").disabled = currentQuestion === 0;
-  $("nextBtn").hidden = currentQuestion === count - 1;
-  $("submitBtn").hidden = currentQuestion !== count - 1;
-  const selected = answers[question.id];
-  $("questionCard").innerHTML = `
-    <p class="eyebrow">${escapeHtml(question.skill || "ÎNTREBARE")} · ÎNTREBAREA ${currentQuestion + 1}</p>
-    <h2>${koalaIllustrations(question.prompt)}</h2>
-    <div class="answer-options">${question.options.map((option, index) => `
-      <label class="answer-option ${Number(selected) === index ? "selected" : ""}">
-        <input type="radio" name="answer" value="${index}" ${Number(selected) === index ? "checked" : ""}>
-        <span>${koalaIllustrations(option)}</span>
-      </label>`).join("")}</div>`;
-  $("questionCard").querySelectorAll('input[name="answer"]').forEach((input) => {
-    input.addEventListener("change", () => {
-      answers[question.id] = Number(input.value);
-      renderQuestion();
-      scheduleSave();
+
+function editable(run) {
+  return koalaRun===run&&!run.sending&&!run.leaving&&!run.uncertain&&Date.now()<run.expires;
+}
+function renderQuestion(run) {
+  if (koalaRun!==run) return;
+  const q=run.questions[run.position], count=run.questions.length, answered=Object.keys(run.answers).length;
+  const canEdit=editable(run);
+  $("questionPosition").textContent=(run.position+1)+" / "+count+" · "+answered+" răspunse";
+  $("progressBar").style.width=Math.round(answered/count*100)+"%";
+  $("previousBtn").disabled=!canEdit||run.position===0;
+  $("nextBtn").hidden=run.position===count-1;
+  $("nextBtn").disabled=!canEdit;
+  $("submitBtn").hidden=run.position!==count-1&&!run.uncertain&&Date.now()<run.expires;
+  $("submitBtn").disabled=run.sending||run.leaving;
+  $("submitBtn").textContent=run.sending?"Se verifică…":run.uncertain?"Verifică trimiterea":"Trimit testul";
+  $("backBtn").disabled=run.sending||run.leaving;
+  $("submitConfirmation").hidden=!run.confirm;
+  $("submitConfirmText").textContent="Întrebări fără răspuns: "+(count-answered)+". Trimiți testul așa?";
+  $("questionCard").innerHTML='<p class="eyebrow">'+escapeHtml(q.skill||"ÎNTREBARE")+'</p><h2>'+koalaIllustrations(q.prompt)+'</h2>'+
+    '<div class="answer-options">'+q.options.map((o,i)=>{
+      const selected=run.answers[q.id]===i;
+      return '<label class="answer-option'+(selected?' selected':'')+'"><input type="radio" name="answer" value="'+i+'"'+
+        (selected?' checked':'')+(canEdit?'':' disabled')+'><span>'+koalaIllustrations(o)+'</span></label>';
+    }).join('')+'</div>';
+  for (const input of $("questionCard").querySelectorAll('input[name="answer"]')) {
+    input.addEventListener("change",()=>{
+      if (!editable(run)||q!==run.questions[run.position]) return;
+      run.answers[q.id]=Number(input.value);
+      run.rev++;
+      run.confirm=false;
+      draft(run);
+      renderQuestion(run);
+      scheduleSave(run);
     });
-  });
-}
-function scheduleSave() {
-  clearTimeout(saveHandle);
-  saveHandle = setTimeout(() => saveAnswers().catch(() => toast("Răspunsul va fi sincronizat la următoarea salvare.")), 450);
-}
-async function saveAnswers() {
-  if (!activeAttempt || activeAttempt.submitted_at) return;
-  const { data, error } = await supabase.rpc("academy_save_answers", { p_attempt: activeAttempt.id, p_answers: answers });
-  if (error) throw error;
-  activeAttempt = data;
-  $("syncState").innerHTML = '<span class="sync-dot"></span> Salvat';
-}
-function startTimer(deadlineMs) {
-  clearInterval(timerHandle);
-  const tick = async () => {
-    const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
-    $("timerLabel").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-    if (seconds <= 0) {
-      clearInterval(timerHandle);
-      await submitTest(true);
-    }
-  };
-  tick();
-  timerHandle = setInterval(tick, 1000);
-}
-async function submitTest(expired = false) {
-  clearInterval(timerHandle);
-  clearTimeout(saveHandle);
-  try {
-    const { data, error } = await supabase.rpc("academy_submit_test", {
-      p_attempt: activeAttempt.id, p_answers: answers
-    });
-    if (error) throw error;
-    activeAttempt = data;
-    await showResult(data, expired);
-  } catch (error) {
-    setNotice(errorText(error), true);
-    startTimer(Date.now() + 30_000);
   }
 }
-async function showResult(attempt, expired = false) {
+function moveKoala(delta) {
+  const run=koalaRun;
+  if (!run||!editable(run)) return;
+  run.position=Math.min(run.questions.length-1,Math.max(0,run.position+delta));
+  run.confirm=false;
+  draft(run);
+  renderQuestion(run);
+}
+function scheduleSave(run) {
+  clearTimeout(saveHandle);
+  saveHandle=setTimeout(()=>{
+    if(koalaRun!==run||run.sending||run.leaving) return;
+    saveKoala(run).catch(()=>setTestNotice(run,"Răspunsurile nu sunt încă sincronizate. Poți continua; se reîncearcă la următorul răspuns.",true));
+  },run.expires-Date.now()<10000?0:450);
+}
+async function saveKoala(run) {
+  if (koalaRun!==run||run.uncertain) return;
+  if (run.saveFlight) {
+    await run.saveFlight;
+    if(koalaRun===run&&!run.sending&&run.savedRev<run.rev) return saveKoala(run);
+    return;
+  }
+  if (run.savedRev>=run.rev) return;
+  const rev=run.rev, snapshot={...run.answers};
+  const flight=(async()=>{
+    const {error}=await bounded(supabase.rpc("academy_save_answers",{p_attempt:run.id,p_answers:snapshot}));
+    if(error) throw error;
+    run.savedRev=rev;
+    if(!run.sending&&!run.leaving&&run.rev===rev)setTestNotice(run,"Răspunsuri sincronizate.");
+  })();
+  run.saveFlight=flight;
+  try {await flight;} finally {if(run.saveFlight===flight)run.saveFlight=null;}
+}
+function startTimer(run) {
   clearInterval(timerHandle);
-  const { data: keys, error } = await supabase.from("academy_answer_keys")
-    .select("question_id,correct_index,explanation,study_reference")
-    .in("question_id", testQuestions.map((q) => q.id));
-  if (error && testQuestions.length) throw error;
-  const keyMap = Object.fromEntries((keys || []).map((key) => [key.question_id, key]));
-  const total = testQuestions.length || Object.keys(attempt.answers || {}).length;
-  $("resultScore").textContent = `${attempt.score ?? 0} / ${total}`;
-  $("resultMessage").textContent = expired ? "Timpul a expirat. Răspunsurile salvate au fost trimise." :
-    attempt.score === total ? "Excelent! Ai răspuns corect la toate." : "Bravo că ai dus testul până la capăt. Hai să vedem ce ai descoperit.";
-  $("answerReview").innerHTML = testQuestions.map((q, index) => {
-    const key = keyMap[q.id];
-    const chosen = Number((attempt.answers || {})[q.id]);
-    const isCorrect = key && chosen === key.correct_index;
-    return `<div class="review-item ${isCorrect ? "correct" : "wrong"}"><strong>${index + 1}. ${escapeHtml(q.prompt)}</strong><span style="${isCorrect ? '' : 'color:#a51f31;font-weight:700'}">${isCorrect ? 'Răspunsul tău' : '✗ Răspuns greșit'}: ${Number.isInteger(chosen) ? escapeHtml(q.options[chosen] ?? "nespecificat") : "nespecificat"}</span><br><span>Corect: ${escapeHtml(q.options[key?.correct_index] ?? "—")}</span>${key?.explanation ? `<br><span>${escapeHtml(key.explanation)}</span>` : ""}</div>`;
-  }).join("");
+  const tick=()=>{
+    if(koalaRun!==run)return;
+    const seconds=Math.max(0,Math.ceil((run.expires-Date.now())/1000));
+    $("timerLabel").textContent=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+    if(seconds===0){
+      clearInterval(timerHandle);
+      timerHandle=null;
+      run.confirm=false;
+      renderQuestion(run);
+      if(!run.uncertain)void submitTest(true);
+    }
+  };
+  timerHandle=setInterval(tick,1000);
+  tick();
+}
+async function readReceipt(run) {
+  const {data,error}=await bounded(supabase.from("academy_attempts")
+    .select("id,score,submitted_at,answers").eq("id",run.id).eq("student_id",run.owner).single());
+  if(error||data?.id!==run.id) throw error||new Error("Rezultat indisponibil.");
+  return data;
+}
+async function submitTest(confirmed) {
+  const run=koalaRun;
+  if(!run||run.sending||run.leaving)return;
+  const expired=Date.now()>=run.expires;
+  if(!confirmed&&!expired&&!run.uncertain&&Object.keys(run.answers).length<run.questions.length){
+    run.confirm=true;
+    renderQuestion(run);
+    return;
+  }
+  run.confirm=false;
+  run.sending=true;
+  clearTimeout(saveHandle);
+  setTestNotice(run,run.uncertain?"Verific dacă testul a fost primit…":"Trimit răspunsurile…");
+  renderQuestion(run);
+  let result;
+  try {
+    if(run.saveFlight)await run.saveFlight.catch(()=>{});
+    if(koalaRun!==run)return;
+    if(run.uncertain)result=await readReceipt(run);
+    if(koalaRun!==run)return;
+    if(!result?.submitted_at){
+      run.uncertain=true;
+      draft(run);
+      const {data,error}=await bounded(supabase.rpc("academy_submit_test",{p_attempt:run.id,p_answers:{...run.answers}}));
+      if(error) throw error;
+      result=Array.isArray(data)?data[0]:data;
+      if(result?.id!==run.id||!result.submitted_at)result=await readReceipt(run);
+      if(!result?.submitted_at)throw new Error("Trimitere neconfirmată.");
+    }
+  } catch {
+    if(koalaRun!==run)return;
+    try {const saved=await readReceipt(run);if(saved.submitted_at)result=saved;} catch {}
+    if(koalaRun!==run)return;
+    if(!result?.submitted_at){
+      run.sending=false;
+      setTestNotice(run,"Trimiterea nu a putut fi confirmată. Răspunsurile rămân aici. Apasă «Verifică trimiterea» după ce revine conexiunea.",true);
+      renderQuestion(run);
+      return;
+    }
+  }
+  if(koalaRun!==run)return;
+  clearDraft(run.draftKey);
+  stopKoalaView();
+  showResult(result,run.questions,expired);
+}
+function showResult(attempt, questions, expired=false) {
+  const score=parseIndex(attempt.score),total=questions.length;
+  const message=$("resultMessage");
+  const description=expired?"Timpul a expirat. Punctajul se bazează pe răspunsurile înregistrate.":"Testul a fost trimis.";
+  $("resultScore").textContent=score===null?"Punctaj indisponibil":total?score+" / "+total:score+" puncte";
+  message.textContent=description;
+  const review=document.createElement("div");
+  review.setAttribute("aria-live","polite");
+  $("answerReview").replaceChildren(review);
   showView("resultView");
+  const current=()=>review.isConnected&&!$("resultView").hidden;
+  const safe=value=>koalaIllustrations(typeof value==="string"?value:String(value??""));
+  async function load(){
+    if(!current())return;
+    if(!total){review.textContent="Redeschide rezultatul din lista de teste pentru a vedea întrebările.";return;}
+    review.textContent="Se încarcă răspunsurile…";
+    try {
+      const {data,error}=await bounded(supabase.from("academy_answer_keys").select("question_id,correct_index,explanation").in("question_id",questions.map(q=>q.id)));
+      if(error)throw error;
+      if(!current())return;
+      const keys=new Map((data||[]).map(k=>[k.question_id,k]));
+      let missing=0, correct=0;
+      review.innerHTML=questions.map((q,i)=>{
+        const choices=Array.isArray(q.options)?q.options:[];
+        const key=keys.get(q.id),target=parseIndex(key?.correct_index),chosen=parseIndex(attempt.answers?.[q.id]);
+        const hasKey=target!==null&&choices[target]!=null,hasChoice=chosen!==null&&choices[chosen]!=null;
+        const right=hasKey&&hasChoice&&target===chosen,wrong=hasKey&&hasChoice&&!right;
+        if(!hasKey)missing++;
+        if(right)correct++;
+        const label=right?"✓ Corect":wrong?"✗ Greșit":!hasChoice?"Fără răspuns":"Neverificat";
+        return '<div class="review-item '+(right?'correct':wrong?'wrong':'')+'"><strong>'+(i+1)+'. '+safe(q.prompt)+'</strong><span'+
+          (wrong?' style="color:#a51f31;font-weight:700"':'')+'>'+label+(hasChoice?': '+safe(choices[chosen]):'')+'</span><br>'+
+          (hasKey?'<span>Răspuns corect: '+safe(choices[target])+'</span>':'<span>Cheia de răspuns nu este disponibilă.</span>')+
+          (hasKey&&key?.explanation?'<br><span>'+escapeHtml(key.explanation)+'</span>':'')+'</div>';
+      }).join('');
+      message.textContent=description+(missing?" Unele chei lipsesc; punctajul afișat este cel înregistrat.":score!==null&&score!==correct?" Punctajul înregistrat diferă de răspunsurile verificate.":score===total&&correct===total?" Ai răspuns corect la toate.":"");
+    } catch {
+      if(!current())return;
+      review.textContent="Testul rămâne trimis. Nu am putut încărca explicațiile.";
+      control(review,"Reîncearcă afișarea răspunsurilor",()=>{void load();});
+    }
+  }
+  void load();
 }
 async function returnHome() {
-  clearInterval(timerHandle);
+  const run=koalaRun;
+  if(run?.sending||run?.leaving)return;
+  if(run){
+    run.leaving=true;
+    run.confirm=false;
+    clearTimeout(saveHandle);
+    renderQuestion(run);
+    try {if(!run.uncertain)await saveKoala(run);}
+    catch {
+      if(koalaRun!==run)return;
+      run.leaving=false;
+      setTestNotice(run,"Răspunsurile nu sunt încă sincronizate. Reîncearcă după ce revine conexiunea.",true);
+      renderQuestion(run);
+      return;
+    }
+    if(koalaRun!==run)return;
+    if(!run.uncertain)clearDraft(run.draftKey);
+  }
+  stopKoalaView();
   showView("appView");
-  await (membership.role === "parent" ? loadParent() : loadStudent());
+  await (membership.role==="parent"?loadParent():loadStudent());
 }
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -312,18 +492,21 @@ $("loginForm").addEventListener("submit", async (event) => {
 });
 $("generateForm").addEventListener("submit", generateTest);
 $("questionCount").addEventListener("change", () => loadParent().catch((e) => setNotice(errorText(e), true)));
-$("signOutBtn").addEventListener("click", async () => { await supabase.auth.signOut(); currentUser = null; membership = null; $("accountArea").hidden = true; showView("authView"); });
-$("previousBtn").addEventListener("click", () => { currentQuestion = Math.max(0, currentQuestion - 1); renderQuestion(); });
-$("nextBtn").addEventListener("click", () => { currentQuestion = Math.min(testQuestions.length - 1, currentQuestion + 1); renderQuestion(); });
-$("submitBtn").addEventListener("click", () => submitTest(false));
+$("signOutBtn").addEventListener("click", async () => { stopKoalaView(); await supabase.auth.signOut(); currentUser = null; membership = null; $("accountArea").hidden = true; showView("authView"); });
+$("previousBtn").addEventListener("click", () => moveKoala(-1));
+$("nextBtn").addEventListener("click", () => moveKoala(1));
+$("submitBtn").addEventListener("click", () => {void submitTest(false);});
+$("submitConfirmedBtn").addEventListener("click", () => {void submitTest(true);});
+$("submitCancelBtn").addEventListener("click", () => {if(koalaRun){koalaRun.confirm=false;renderQuestion(koalaRun);}});
 $("backBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
 $("resultBackBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-start-test]");
-  if (!button) return;
+  if (!button || koalaOpening) return;
   button.disabled = true;
   try { await startTest(button.dataset.startTest); }
-  catch (error) { setNotice(errorText(error), true); button.disabled = false; }
+  catch (error) { setNotice(errorText(error), true); }
+  finally {button.disabled = false;}
 });
 supabase.auth.onAuthStateChange((_event, session) => {
   if (session?.user && !currentUser) queueMicrotask(() => loadApp());
@@ -339,12 +522,13 @@ $('studentTests').before(practiceButton);
 practiceButton.addEventListener('click', async () => {
   setBusy(practiceButton, true, 'Se generează…');
   try {
-    const { data, error } = await supabase.rpc('academy_generate_test', {
-      p_student: currentUser.id, p_count: 10, p_title: 'Antrenamentul meu · ' + new Date().toLocaleString('ro-RO')
-    });
+    const { data, error } = await bounded(supabase.rpc('academy_generate_test', {
+      p_student: currentUser.id, p_count: 35, p_title: 'Simulare KOALA · ' + new Date().toLocaleString('ro-RO')
+    }),15000);
     if (error) throw error;
-    await loadStudent();
-    await startTest(data[0].test_id);
+    const test=Array.isArray(data)?data[0]:data;
+    if (!test?.test_id || Number(test.item_count)!==35 || Number(test.duration_minutes)!==45) throw new Error("Simularea de 35 de întrebări nu a putut fi confirmată.");
+    await startTest(test.test_id);
   } catch (error) { setNotice(errorText(error), true); }
   finally { setBusy(practiceButton, false); }
 });
@@ -410,61 +594,204 @@ function moversHome() {
     const b=control(exercise,'Verifică',()=>{if(!input.value.trim()){input.focus();return;} const ok=input.value.trim().toLowerCase()==='pears'; if(!ok&&!retried){retried=true;hint.textContent='Privește fructele verzi. Scrie numele lor în engleză, la plural. Mai încearcă o dată.';input.select();return;} b.disabled=true;input.disabled=true;moversResult('Reading',retried?'picnic-pears-hint':'picnic-pears',ok,ok?'Corect! Pears.':'Răspuns corect: pears. Sunt mai multe pere, deci folosim pluralul.');});
   });
   control(exercise,'Listening',()=>{
-    const lines=['Shall we meet at the playground, Lucy?', 'It is very busy there today, Ben. Let’s meet by the lake.', 'Good idea! I will bring the picnic basket.'];
-    exercise.innerHTML='<h3>Listen to Lucy and Ben</h3><p>Where will they meet?</p>';
-    control(exercise,'▶ Ascultă dialogul',()=>{if(!window.speechSynthesis){setNotice('Redarea vocală este indisponibilă. Poți deschide transcrierea și continua singură.',true);return;}speechSynthesis.cancel();for(const [i,line] of lines.entries()){const u=new SpeechSynthesisUtterance(line);u.lang='en-GB';u.rate=.85;u.pitch=i===1?1.2:.95;speechSynthesis.speak(u);}});
-    const choices=document.createElement('div');exercise.append(choices);
-    let retried=false; const hint=document.createElement('p');exercise.append(hint);
-    for(const word of ['At the playground','By the lake','At school']) control(choices,word,()=>{const ok=word==='By the lake';if(!ok&&!retried){retried=true;hint.textContent='Ascultă ce propune Lucy după ce spune că locul de joacă este aglomerat. Mai încearcă o dată.';return;}for(const b of choices.children)b.disabled=true;moversResult('Listening',retried?'picnic-lake-hint':'picnic-lake',ok,ok?'Corect! By the lake.':'Corect: By the lake. Lucy spune că locul de joacă este aglomerat.');});
-    const transcript=document.createElement('details');transcript.innerHTML='<summary>Transcriere pentru verificare</summary>';transcript.append(lines.join(' '));exercise.append(transcript);
+    const lines=['Shall we meet at the playground, Lucy?', 'It is very busy there today, Ben. Let us meet by the lake.', 'Good idea! I will bring the picnic basket.'];
+    const options=['At the playground','By the lake','At school'];
+    const answer='By the lake';
+    exercise.innerHTML='<h3 lang="en">Listen to Lucy and Ben</h3><p lang="en">Where will they meet?</p>';
+    const audio=document.createElement('audio');
+    audio.preload='none';
+    audio.src='./assets/movers-picnic-listening.mp3';
+    exercise.append(audio);
+    const status=document.createElement('p');
+    status.setAttribute('role','status');
+    status.textContent='Ascultă dialogul până la capăt înainte să alegi.';
+    let played=false, retried=false, done=false;
+    const play=control(exercise,'▶ Ascultă dialogul',async()=>{
+      if(done)return;
+      play.disabled=true;
+      status.textContent='Se încarcă dialogul…';
+      try {
+        if(audio.error)audio.load();
+        if(audio.ended)audio.currentTime=0;
+        await audio.play();
+      } catch (_) { audioError(); }
+    });
+    exercise.append(status);
+    const choices=document.createElement('div');
+    choices.lang='en';
+    exercise.append(choices);
+    const buttons=options.map(word=>control(choices,word,()=>{
+      if(!played||done)return;
+      const ok=word===answer;
+      if(!ok&&!retried){
+        retried=true;
+        status.textContent='Mai încearcă o dată. Ascultă unde propune Lucy să se întâlnească.';
+        return;
+      }
+      done=true;
+      audio.pause();
+      play.disabled=true;
+      buttons.forEach(b=>b.disabled=true);
+      status.textContent='';
+      const transcript=document.createElement('details');
+      const summary=document.createElement('summary');
+      summary.textContent='Vezi transcrierea';
+      transcript.append(summary,...lines.map((line,i)=>{const p=document.createElement('p');p.lang='en';p.textContent=(i===1?'Lucy: ':'Ben: ')+line;return p;}));
+      exercise.append(transcript);
+      moversResult('Listening',retried?'picnic-lake-hint':'picnic-lake',ok,ok?(retried?'Corect la a doua încercare: By the lake.':'Corect din prima: By the lake.'):'Răspuns corect: By the lake.');
+    }));
+    buttons.forEach(b=>b.disabled=true);
+    function audioError(){
+      if(done||!audio.isConnected)return;
+      play.disabled=false;
+      play.textContent='Încearcă redarea din nou';
+      status.textContent='Dialogul nu s-a putut reda. Verifică sunetul și conexiunea, apoi încearcă din nou.';
+    }
+    audio.addEventListener('playing',()=>{
+      if(!done&&audio.isConnected)status.textContent='Ascultă dialogul până la capăt.';
+    });
+    audio.addEventListener('pause',()=>{
+      if(done||audio.ended||audio.error||!audio.isConnected)return;
+      play.disabled=false;
+      play.textContent='▶ Continuă ascultarea';
+      status.textContent='Redarea s-a oprit. Apasă ca să continui.';
+    });
+    audio.addEventListener('ended',()=>{
+      if(done||!audio.isConnected)return;
+      played=true;
+      play.disabled=false;
+      play.textContent='▶ Ascultă din nou';
+      buttons.forEach(b=>b.disabled=false);
+      status.textContent='Acum alege locul întâlnirii.';
+    });
+    audio.addEventListener('error',audioError);
+    const observer=new MutationObserver(()=>{
+      if(!audio.isConnected){audio.pause();observer.disconnect();}
+    });
+    observer.observe(exercise,{childList:true});
   });
   control(exercise,'Speaking · Exersează singură',()=>basketSpeaking(0));
 }
-function basketSpeaking(step){
-  const fruit=['apples','pears'][step];
-  const basket=['first','second'][step];
-  const model='There are '+fruit+' in the '+basket+' basket.';
-  exercise.innerHTML='<h3>Describe the baskets · '+(step+1)+'/2</h3><p style="font-size:2rem">1 · 🧺 🍎 🍎<br>2 · 🧺 🍐 🍐</p><p>What fruit can you see in the '+basket+' basket?</p><p>Spune numele fructelor sau răspunde într-o propoziție. Verifică apoi ce a auzit telefonul.</p><p role="status"></p>';
-  const status=exercise.querySelector('[role=status]');
-  const row=document.createElement('div');exercise.append(row);
-  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  let rec,heard='';
-  function stop(){if(rec){rec.onresult=rec.onerror=rec.onend=null;rec.abort();rec=null;}}
-  const observer=new MutationObserver(()=>{if(!row.isConnected){stop();observer.disconnect();}});observer.observe(exercise,{childList:true});
-  function finish(repeated){
-    stop();row.replaceChildren();
-    moversResult('Speaking',repeated?'picnic-repeat':'picnic-'+basket,repeated?null:true,repeated?'Ai exersat după model.':'Corect! '+model,step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Movers');
+function assessBasketSpeech(heard, step) {
+  const fruit = step ? 'pears' : 'apples';
+  const wrongFruit = step ? 'apples?' : 'pears?';
+  const [ord, num, digit] = step ? ['second', 'two', '2'] : ['first', 'one', '1'];
+  const [wrongOrd, wrongNum, wrongDigit] = step ? ['first', 'one', '1'] : ['second', 'two', '2'];
+  const ordinal = ord+'|'+digit+(step?'nd':'st');
+  const wrongOrdinal = wrongOrd+'|'+wrongDigit+(step?'st':'nd');
+  const t = heard.toLowerCase().replace(/[’‘]/g, "'").replace(/\bthere're\b/g, 'there are').replace(/\bthere's\b/g, 'there is').replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\bbasket no (?=\d|one\b|two\b|first\b|second\b)/g, 'basket number ');
+  if (!t) return 'unverified';
+  if (new RegExp('\\b(?:'+wrongOrdinal+') (?:basket|one)\\b|\\bbasket (?:number |no )?(?:'+wrongNum+'|'+wrongDigit+'|'+wrongOrdinal+')\\b|\\b(?:in|inside) (?:the )?other basket\\b').test(t)) return 'basket';
+  if (new RegExp('\\b(?:'+wrongFruit+')\\b').test(t)) return 'fruit';
+  if (/\b(?:no|not|never)\b|n't\b/.test(t)) return 'unverified';
+  if (t === fruit || t === fruit.slice(0,-1)) return 'correct';
+  const item = '(?:(?:two|2) )?(?:(?:'+(step?'green|yellow':'red')+') )?'+fruit;
+  const basket = '(?:the )?(?:(?:'+ordinal+') (?:basket|one)|basket(?: (?:number |no )?(?:'+num+'|'+digit+'|'+ordinal+'))?)';
+  const place = '(?: (?:in|inside) '+basket+')?';
+  if (new RegExp('^(?:(?:there are|i can see|i see|they are|i can see that there are) )?'+item+place+'$|^'+basket+' (?:has|contains) '+item+'$|^(?:in|inside) '+basket+' there are '+item+'$').test(t)) return 'correct';
+  if (new RegExp('\\bthere is\\b.*\\b'+fruit+'\\b').test(t)) return 'plural';
+  return 'unverified';
+}
+function basketSpeaking(step) {
+  const fruit = step ? 'pears' : 'apples';
+  const basket = step ? 'second' : 'first';
+  const model = 'There are two '+fruit+' in the '+basket+' basket.';
+  exercise.innerHTML = '<h3 lang="en">Describe the baskets · '+(step+1)+'/2</h3><p style="font-size:2rem" role="img" aria-label="Coșurile unu și doi, fiecare cu câte două fructe">1 · 🧺 🍎 🍎<br>2 · 🧺 🍐 🍐</p><p lang="en">What fruit can you see in the '+basket+' basket?</p><p>Spune numele fructelor sau răspunde într-o propoziție. Aplicația verifică textul transcris, nu pronunția.</p><p role="status"></p>';
+  const status = exercise.querySelector('[role=status]');
+  const feedback = document.createElement('p');
+  feedback.setAttribute('aria-live','polite');
+  const row = document.createElement('div'); exercise.append(feedback,row);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, heard = '', mic, confirm, active = true;
+  function stop() {
+    if (!rec) return;
+    const old = rec; rec = null;
+    old.onresult = old.onerror = old.onend = null;
+    try { old.abort(); } catch { /* The browser may have stopped already. */ }
   }
-  function repeat(){
-    stop();row.replaceChildren();status.textContent='Citește sau ascultă, apoi repetă cu voce tare: '+model;
-    if(window.speechSynthesis)control(row,'Ascultă modelul',()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(model);u.lang='en-GB';u.rate=.8;speechSynthesis.speak(u);});
-    control(row,'Am repetat',()=>finish(true));
-  }
-  if(Recognition){
-    const mic=control(row,'Vorbește în engleză',()=>{
-      stop();window.speechSynthesis?.cancel();heard='';confirm.hidden=true;mic.disabled=true;
-      try{rec=new Recognition();rec.lang='en-GB';rec.interimResults=false;
-        rec.onresult=e=>{heard=e.results[0][0].transcript.trim();status.textContent='Telefonul a auzit: „'+heard+'”. Dacă ai spus altceva, apasă din nou pe Vorbește.';confirm.hidden=!heard;};
-        rec.onerror=()=>{status.textContent='Telefonul nu a putut transcrie. Încearcă din nou sau alege modelul.';mic.disabled=false;};
-        rec.onend=()=>{mic.disabled=false;if(!heard&&status.textContent==='Te ascult…')status.textContent='Încearcă din nou sau alege modelul.';};
-        status.textContent='Te ascult…';rec.start();
-      }catch{mic.disabled=false;status.textContent='Microfon indisponibil. Poți continua după model.';}
+  const observer = new MutationObserver(() => { if (!row.isConnected) { active=false; stop(); observer.disconnect(); } });
+  observer.observe(exercise,{childList:true});
+  const finish = verified => {
+    if(!active)return;
+    active = false; stop(); observer.disconnect(); row.replaceChildren();
+    moversResult('Speaking',verified?'picnic-'+basket:'picnic-repeat',verified?true:null,
+      verified?'Răspunsul transcris se potrivește. Model: '+model:'Ai exersat după model. Răspunsul oral nu a fost verificat.',
+      step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Movers');
+  };
+  function practiceWithoutMic() {
+    stop(); row.replaceChildren();
+    status.textContent = 'Spune răspunsul cu voce tare, apoi compară-l cu modelul.';
+    feedback.textContent = 'Verifică singură: ai numit fructul din coșul cerut? Dacă ai spus o propoziție, ai folosit «There are» pentru două fructe?';
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent='Arată modelul de răspuns';
+    const example=document.createElement('p');example.lang='en';example.textContent=model;
+    details.append(summary,example); row.append(details);
+    if (window.speechSynthesis && window.SpeechSynthesisUtterance) control(row,'Ascultă modelul',()=>{
+      window.speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(model);
+      u.lang='en-GB'; u.rate=.8;
+      u.onerror=()=>{details.open=true;};
+      window.speechSynthesis.speak(u);
     });
-    const confirm=control(row,'Da, asta am spus',()=>{
-      const words=heard.toLowerCase().replace(/[^a-z’']/g,' ').split(/ +/);
-      const matches=words.includes(fruit)||words.includes(fruit.slice(0,-1));
-      const conflicting=words.some(w=>['no','not','never',step?'first':'second',step?'apple':'pear',step?'apples':'pears'].includes(w)||w.endsWith("n't")||w.endsWith('n’t'));
-      if(matches&&!conflicting){finish(false);return;}
-      confirm.hidden=true;status.textContent='Privește doar coșul '+(step+1)+'. Încearcă să numești fructul sau ascultă modelul.';
-    });confirm.hidden=true;
+    control(row,'Am comparat cu modelul',()=>finish(false));
+    if (Recognition) control(row,'Încearcă din nou cu microfonul',()=>basketSpeaking(step));
   }
-  control(row,'Exersează fără microfon',repeat);
-  if(!Recognition)repeat();
+  if (!Recognition) { practiceWithoutMic(); return; }
+  mic=control(row,'Vorbește în engleză',()=>{
+    if(rec) { try {rec.stop();} catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Apasă din nou sau folosește modelul.';} return; }
+    window.speechSynthesis?.cancel(); heard=''; confirm.hidden=true; feedback.textContent='';
+    try {
+      const current = new Recognition(); rec=current; current.lang='en-GB'; current.interimResults=false; current.continuous=false;
+      status.textContent='Te ascult…'; mic.textContent='Oprește ascultarea';
+      current.onresult=e=>{
+        if (!active||rec!==current) return;
+        heard=e.results?.[0]?.[0]?.transcript?.trim() || '';
+        status.textContent=heard?'Telefonul a transcris: „'+heard+'”. Dacă nu asta ai spus, încearcă din nou.':'Nu am primit o transcriere.';
+        confirm.hidden=!heard;
+      };
+      current.onerror=e=>{
+        if (!active||rec!==current) return;
+        const denied=['not-allowed','service-not-allowed','audio-capture'].includes(e.error);
+        status.textContent=denied?'Microfonul nu e disponibil. Verifică permisiunea sau exersează fără el.':'Telefonul nu a putut transcrie. Încearcă din nou sau folosește modelul.';
+        stop(); mic.textContent='Vorbește din nou';
+      };
+      current.onend=()=>{
+        if (!active||rec!==current) return;
+        rec=null; mic.textContent='Vorbește din nou';
+        if(!heard&&status.textContent==='Te ascult…') status.textContent='Nu am auzit un răspuns. Încearcă din nou sau folosește modelul.';
+      };
+      current.start();
+    } catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Microfon indisponibil. Poți continua după model.';}
+  });
+  confirm=control(row,'Verifică răspunsul transcris',()=>{
+    const verdict=assessBasketSpeech(heard,step);
+    if(verdict==='correct') {finish(true);return;}
+    confirm.hidden=true;
+    feedback.textContent={
+      basket:'Transcrierea indică alt coș. Privește coșul '+(step+1)+' și încearcă din nou.',
+      fruit:'Transcrierea numește alt fruct. Privește coșul '+(step+1)+' și numește fructul.',
+      plural:'Pentru două fructe, începe cu «There are». Poți spune și doar numele fructelor.',
+      unverified:'Nu am putut verifica formularea. Spune doar numele fructului sau compară cu modelul.'
+    }[verdict];
+  });
+  confirm.hidden=true;
+  control(row,'Exersează fără microfon',practiceWithoutMic);
 }
 async function moversResult(skill,concept,correct,message,next=moversHome,label='Înapoi la Movers'){
-  const result=document.createElement('p');result.setAttribute('role','status');result.textContent=message;exercise.append(result);
-  const {error}=await supabase.from('academy_practice_log').insert({mode:'Movers '+skill,concept,correct});
-  result.textContent+=error?' Salvarea a eșuat.':' Salvat.';
-  if(result.isConnected)control(exercise,label,next);
+  const result=document.createElement('p');
+  result.setAttribute('role','status');
+  result.textContent=message;
+  exercise.append(result);
+  control(exercise,label,next);
+  const saving=document.createElement('p');
+  saving.setAttribute('role','status');
+  saving.textContent='Se salvează progresul…';
+  exercise.append(saving);
+  try {
+    const {error}=await supabase.from('academy_practice_log').insert({mode:'Movers '+skill,concept,correct});
+    if(saving.isConnected)saving.textContent=error?'Progresul nu s-a putut salva. Poți continua.':'Progres salvat.';
+  } catch {
+    if(saving.isConnected)saving.textContent='Progresul nu s-a putut salva. Poți continua.';
+  }
 }
 control(menu,'Cambridge · A1 Movers',moversHome);

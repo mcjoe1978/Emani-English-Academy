@@ -8,7 +8,7 @@
   <title>EMANI ENGLISH ACADEMY</title>
   <link rel="preconnect" href="https://tanroghoaqsjazbsvrpo.supabase.co">
   <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261212-koala1"></script>
 </head>
 <body>
   <main class="shell">
@@ -115,13 +115,19 @@
       </div>
       <div class="test-progress"><span id="progressBar"></span></div>
       <div class="test-meta"><span id="testTitleDisplay">Test KOALA</span><span id="questionPosition"></span></div>
+      <div id="testNotice" class="notice" role="status" hidden></div>
       <article id="questionCard" class="panel question-card"></article>
       <div class="test-controls">
         <button id="previousBtn" class="button button-quiet" type="button">← Înapoi</button>
         <button id="nextBtn" class="button button-primary" type="button">Următoarea →</button>
         <button id="submitBtn" class="button button-primary" type="button" hidden>Trimit testul</button>
       </div>
-      <p class="small-muted center">Răspunsurile se salvează automat și se sincronizează în contul tău.</p>
+      <section id="submitConfirmation" class="panel panel-soft" aria-label="Confirmă trimiterea" hidden>
+        <p id="submitConfirmText" role="status"></p>
+        <button id="submitCancelBtn" class="button button-quiet" type="button">Mai verific</button>
+        <button id="submitConfirmedBtn" class="button button-primary" type="button">Trimite așa</button>
+      </section>
+      <p class="small-muted center">Răspunsurile se sincronizează când ai conexiune.</p>
     </section>
 
     <section id="resultView" class="result-view" hidden>
