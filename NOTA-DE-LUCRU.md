@@ -1,0 +1,17 @@
+# EMANI English Academy · 12 decembrie 2026
+
+Ema trebuie să poată lucra singură și să înțeleagă feedbackul. După fiecare schimbare actualizăm aici rezolvările, verificările, problemele deschise și pasul următor.
+
+## Starea raportată la preluare
+
+- KOALA are 35 de întrebări din 3.644, fără repetare în următoarele 30 de simulări ale elevului. Progresul rămâne vizibil cu numărul de întrebări fără răspuns. „Înapoi la teste” apare și sus la verificare.
+- Vocabular A1 combină 999 de fișe Starters și Movers, cu căutare și runde de 10. Selectorul așteaptă materialele A2.
+- Movers Listening deblochează răspunsurile după ascultarea fișierului audio. Speaking verifică transcrierea. Exersarea după model rămâne fără calificativ.
+
+## Speaking · speech2
+
+Rezolvat în cod — „Te ascult” apare la confirmarea pornirii. Dacă serviciul nu răspunde, se revine la reîncercare sau la model după 20 s la pornire, 15 s la ascultare sau 5 s după oprire. Transcrierea rămâne disponibilă pentru verificare.
+
+Teste locale cu recunoaștere simulată — ambele coșuri, pornire blocată, oprire blocată, permisiune refuzată, încheiere fără text, răspuns corect și continuare după model. Verificat și cazul fără suport de recunoaștere.
+
+Deschis — verificarea pe Safari cu microfon real. Următorul pas este parcurgerea ambelor coșuri pe iPhone, întâi cu acces permis, apoi cu acces refuzat și continuare după model.

@@ -827,11 +827,22 @@ function basketSpeaking(step) {
   feedback.setAttribute('aria-live','polite');
   const row = document.createElement('div'); exercise.append(feedback,row);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let timer;
+  function waitForSpeech(current, delay) {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!active || rec !== current) return;
+      stop();
+      mic.textContent='Vorbește din nou';
+      if (!heard) status.textContent='Nu am primit un răspuns. Apasă „Vorbește din nou” sau „Exersează fără microfon”.';
+    }, delay);
+  }
   let rec = null, heard = '', mic, confirm, active = true;
   function stop() {
+    clearTimeout(timer);
     if (!rec) return;
     const old = rec; rec = null;
-    old.onresult = old.onerror = old.onend = null;
+    old.onstart = old.onresult = old.onerror = old.onend = null;
     try { old.abort(); } catch { /* The browser may have stopped already. */ }
   }
   const observer = new MutationObserver(() => { if (!row.isConnected) { active=false; stop(); observer.disconnect(); } });
@@ -863,16 +874,24 @@ function basketSpeaking(step) {
   }
   if (!Recognition) { practiceWithoutMic(); return; }
   mic=control(row,'Vorbește în engleză',()=>{
-    if(rec) { try {rec.stop();} catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Apasă din nou sau folosește modelul.';} return; }
+    if(rec) { try {waitForSpeech(rec, 5000); rec.stop();} catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Apasă din nou sau folosește modelul.';} return; }
     window.speechSynthesis?.cancel(); heard=''; confirm.hidden=true; feedback.textContent='';
     try {
       const current = new Recognition(); rec=current; current.lang='en-GB'; current.interimResults=false; current.continuous=false;
-      status.textContent='Te ascult…'; mic.textContent='Oprește ascultarea';
+      status.textContent='Pornesc microfonul… Așteaptă mesajul „Te ascult”.';
+      mic.textContent='Oprește ascultarea';
+      waitForSpeech(current, 20000);
+      current.onstart=()=>{
+        if (!active || rec!==current || heard) return;
+        status.textContent='Te ascult…';
+        waitForSpeech(current, 15000);
+      };
       current.onresult=e=>{
         if (!active||rec!==current) return;
         heard=e.results?.[0]?.[0]?.transcript?.trim() || '';
         status.textContent=heard?'Telefonul a transcris: „'+heard+'”. Dacă nu asta ai spus, încearcă din nou.':'Nu am primit o transcriere.';
         confirm.hidden=!heard;
+        if (heard) { stop(); mic.textContent='Vorbește din nou'; }
       };
       current.onerror=e=>{
         if (!active||rec!==current) return;
@@ -882,8 +901,8 @@ function basketSpeaking(step) {
       };
       current.onend=()=>{
         if (!active||rec!==current) return;
-        rec=null; mic.textContent='Vorbește din nou';
-        if(!heard&&status.textContent==='Te ascult…') status.textContent='Nu am auzit un răspuns. Încearcă din nou sau folosește modelul.';
+        clearTimeout(timer); rec=null; mic.textContent='Vorbește din nou';
+        if(!heard) status.textContent='Nu am auzit un răspuns. Încearcă din nou sau folosește modelul.';
       };
       current.start();
     } catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Microfon indisponibil. Poți continua după model.';}
