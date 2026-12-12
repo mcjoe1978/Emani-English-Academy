@@ -1,3 +1,4 @@
+import { VOCABULARY } from './vocabulary-data.js?v=20261212-vocab1';
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 
 const SUPABASE_URL = "https://tanroghoaqsjazbsvrpo.supabase.co";
@@ -537,7 +538,6 @@ practiceButton.textContent = 'Generează simulare KOALA · 35 întrebări';
 $('questionCount').replaceChildren(new Option('35 întrebări · 45 minute','35'));
 const panel = document.createElement('section');
 practiceButton.after(panel);
-const words = ['pencil|creion','ruler|riglă','window|fereastră','desk|bancă de școală','book|carte','teacher|profesor','door|ușă','wall|perete','lesson|lecție','floor|podea','paper|hârtie','question|întrebare','answer|răspuns','picture|imagine','school|școală','keyboard|tastatură','classroom|sală de clasă','poster|afiș','cupboard|dulap','story|poveste','horse|cal','duck|rață','goat|capră','frog|broască','rabbit|iepure','pear|pară','grape|strugure','lemon|lămâie','carrot|morcov','onion|ceapă','skirt|fustă','hat|pălărie','shirt|cămașă','shoe|pantof','sock|șosetă','boat|barcă','train|tren','bike|bicicletă'].map(x=>x.split('|'));
 const lessons = [ ['A sau an?', 'Înaintea unui substantiv la singular, alege a înaintea unui sunet de consoană și an înaintea unui sunet de vocală. A cat. An apple.', ['I have ___ orange.|an|a|two','She has ___ pencil.|a|an|two','He eats ___ egg.|an|a|two','We see ___ dog.|a|an|two']], ['There is sau there are?', 'Pentru un singur lucru folosim there is. Pentru mai multe folosim there are. There is a tree. There are two birds.', ['There ___ two cats here.|are|is|am','There ___ a book here.|is|are|am','There ___ five apples.|are|is|am','There ___ one ruler.|is|are|am']]];
 function shuffle(items){ const copy=[...items]; for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy; }
 function control(host,label,click){const b=document.createElement('button');b.type='button';b.className='button button-primary';b.textContent=label;b.onclick=click;host.append(b);return b;}
@@ -552,7 +552,122 @@ async function quiz(mode,concept,prompt,choices,explanation,next){exercise.repla
           b.textContent = (right ? '✓ ' : '✗ ') + b.textContent;
         }
       } const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Greșit. Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
-control(menu,'Vocabular',()=>{let deck=shuffle(words);function word(){if(!deck.length)deck=shuffle(words);const row=deck.shift();quiz('Vocabular',row[0],'Ce înseamnă „'+row[0]+'”?',[row[1],...shuffle(words.filter(w=>w!==row)).slice(0,2).map(w=>w[1])],row.join(' = '),ok=>{if(!ok)deck.splice(3,0,row);word();});}word();});
+control(menu,'Vocabular',()=>{
+  let level='starters', remaining=[];
+  const names={starters:'Pre A1 Starters',movers:'A1 Movers'};
+  const cardBank=()=>VOCABULARY[level];
+  const label=(tag,value,parent)=>{
+    const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
+  };
+  const clean=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const variants=value=>clean(value).replace(/\([^)]*\)/g,'').split(/\s*[\/;,]\s*/).map(x=>x.trim()).filter(Boolean);
+  function selection(){
+    exercise.replaceChildren();
+    label('h3','Vocabular Cambridge',exercise);
+    const field=document.createElement('label');
+    field.textContent='Nivel: ';
+    const choice=document.createElement('select');
+    for(const id of Object.keys(names))choice.add(new Option(names[id],id));
+    choice.value=level;
+    field.append(choice);exercise.append(field);
+    const info=label('p','',exercise);
+    const actions=document.createElement('div');exercise.append(actions);
+    const begin=control(actions,'Exersează 10 fișe',()=>round());
+    control(actions,'Vezi lista completă',()=>study());
+    function update(){
+      info.textContent=cardBank().length+' fișe în listă. Prenumele sunt doar pentru consultare.';
+      begin.textContent=remaining.length&&remaining.length<10?'Exersează '+remaining.length+' fișe':'Exersează 10 fișe';
+    }
+    choice.onchange=()=>{level=choice.value;remaining=[];update();};
+    update();
+  }
+  function study(){
+    exercise.replaceChildren();
+    label('h3','Lista completă · '+names[level],exercise);
+    control(exercise,'Înapoi la Vocabular',selection);
+    const field=document.createElement('label');field.textContent='Caută în engleză sau română';
+    const query=document.createElement('input');query.type='search';query.autocomplete='off';
+    query.placeholder='Ex.: pencil sau creion';field.append(query);exercise.append(field);
+    const count=label('p','',exercise);count.setAttribute('aria-live','polite');
+    const list=document.createElement('ul');exercise.append(list);
+    const more=control(exercise,'Arată mai multe',()=>draw(limit+30));
+    let limit=30;
+    function draw(countShown){
+      limit=countShown;
+      const q=clean(query.value.trim());
+      const rows=cardBank().filter(([en,ro])=>!q||clean(en+' '+ro).includes(q));
+      const shown=rows.slice(0,limit);
+      list.replaceChildren();
+      for(const [en,ro,hint] of shown)label('li',en+(hint?' ('+hint+')':'')+' = '+ro,list);
+      count.textContent=shown.length+' din '+rows.length+' fișe';
+      more.hidden=shown.length>=rows.length;
+      more.style.display=more.hidden?'none':'';
+    }
+    query.oninput=()=>draw(30);draw(30);
+  }
+  function round(){
+    const bank=cardBank().filter(card=>card[3]!=='name');
+    if(!remaining.length)remaining=shuffle(bank);
+    const cards=remaining.splice(0,10);
+    let at=0,score=0;
+    function ask(){
+      exercise.replaceChildren();
+      if(at===cards.length){
+        label('h3','Ai terminat runda!',exercise);
+        label('p','Scor: '+score+' din '+cards.length,exercise);
+        control(exercise,'Continuă cu alte fișe',round);
+        control(exercise,'Înapoi la Vocabular',selection);
+        return;
+      }
+      const [en,ro,hint,kind]=cards[at];
+      control(exercise,'Înapoi la Vocabular',()=>{
+        remaining.unshift(...cards.slice(at));
+        selection();
+      });
+      label('p',names[level]+' · '+(at+1)+'/'+cards.length,exercise);
+      label('h3','Ce înseamnă „'+en+'”?',exercise);
+      if(hint)label('p','Context: '+hint,exercise);
+      const answers=new Set(bank.filter(row=>row[0].toLowerCase()===en.toLowerCase())
+        .flatMap(row=>variants(row[1])));
+      const candidates=shuffle(bank.filter(row=>row[0]!==en));
+      const pool=kind?[...candidates.filter(row=>row[3]===kind),...candidates]:candidates;
+      const wrong=[];
+      for(const row of pool){
+        const alternatives=variants(row[1]);
+        if(wrong.includes(row[1])||row[1]===ro||alternatives.some(x=>answers.has(x)))continue;
+        wrong.push(row[1]);
+        for(const v of alternatives)answers.add(v);
+        if(wrong.length===2)break;
+      }
+      const buttons=[];
+      for(const value of shuffle([ro,...wrong])){
+        buttons.push(control(exercise,value,()=>{
+          for(const b of buttons){
+            b.disabled=true;
+            const right=b.textContent===ro;
+            if(right||b.textContent===value){
+              b.style.background=right?'#146740':'#a51f31';
+              b.style.color='white';b.style.opacity='1';
+              b.textContent=(right?'✓ ':'✗ ')+b.textContent;
+            }
+          }
+          const correct=value===ro;
+          if(correct)score++;
+          at++;
+          const feedback=label('p',correct?'Corect!':'Răspuns corect: '+ro+'.',exercise);
+          feedback.setAttribute('role','status');
+          control(exercise,'Continuă',ask);
+          void Promise.resolve(supabase.from('academy_practice_log')
+            .insert({mode:'Vocabular',concept:en,correct}))
+            .then(({error})=>{if(error&&feedback.isConnected)feedback.append(' Progresul nu a putut fi salvat.');})
+            .catch(()=>{if(feedback.isConnected)feedback.append(' Progresul nu a putut fi salvat.');});
+        }));
+      }
+    }
+    ask();
+  }
+  selection();
+});
 
 control(menu, 'Învață gramatică', () => {
   const cards = lessons.flatMap(([topic, rule, items]) => items.map(item => {
