@@ -282,8 +282,15 @@ function renderQuestion(run) {
   if (koalaRun!==run) return;
   const q=run.questions[run.position], count=run.questions.length, answered=Object.keys(run.answers).length;
   const canEdit=editable(run);
-  $("questionPosition").textContent=(run.position+1)+" / "+count+" · "+answered+" răspunse";
-  $("progressBar").style.width=Math.round(answered/count*100)+"%";
+  const remaining=Math.max(0,count-answered);
+  $("questionPosition").textContent="Întrebarea "+(run.position+1)+" din "+count;
+  $("questionsRemaining").textContent=remaining===0?"Nicio întrebare rămasă":
+    remaining===1?"1 întrebare rămasă":remaining+" întrebări rămase";
+  const progress=$("testProgress");
+  progress.setAttribute("aria-valuemax",String(count));
+  progress.setAttribute("aria-valuenow",String(answered));
+  progress.setAttribute("aria-valuetext",answered+" din "+count+" cu răspuns");
+  $("progressBar").style.width=(count?Math.round(answered/count*100):0)+"%";
   $("previousBtn").disabled=!canEdit||run.position===0;
   $("nextBtn").hidden=run.position===count-1;
   $("nextBtn").disabled=!canEdit;
@@ -422,6 +429,7 @@ function showResult(attempt, questions, expired=false) {
   review.setAttribute("aria-live","polite");
   $("answerReview").replaceChildren(review);
   showView("resultView");
+  window.scrollTo(0,0);
   const current=()=>review.isConnected&&!$("resultView").hidden;
   const safe=value=>koalaIllustrations(typeof value==="string"?value:String(value??""));
   async function load(){
@@ -475,8 +483,10 @@ async function returnHome() {
     if(koalaRun!==run)return;
     if(!run.uncertain)clearDraft(run.draftKey);
   }
+  const fromResult=!$("resultView").hidden;
   stopKoalaView();
   showView("appView");
+  if(fromResult)window.scrollTo(0,0);
   await (membership.role==="parent"?loadParent():loadStudent());
 }
 $("loginForm").addEventListener("submit", async (event) => {
@@ -504,7 +514,9 @@ $("submitBtn").addEventListener("click", () => {void submitTest(false);});
 $("submitConfirmedBtn").addEventListener("click", () => {void submitTest(true);});
 $("submitCancelBtn").addEventListener("click", () => {if(koalaRun){koalaRun.confirm=false;renderQuestion(koalaRun);}});
 $("backBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
-$("resultBackBtn").addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
+for (const id of ["resultBackTopBtn","resultBackBtn"]) {
+  $(id).addEventListener("click", () => returnHome().catch((e) => setNotice(errorText(e), true)));
+}
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-start-test]");
   if (!button || koalaOpening) return;

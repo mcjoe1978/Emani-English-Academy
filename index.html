@@ -7,8 +7,8 @@
   <meta name="description" content="EMANI ENGLISH ACADEMY — pregătire adaptivă pentru KOALA Pre-A1.">
   <title>EMANI ENGLISH ACADEMY</title>
   <link rel="preconnect" href="https://tanroghoaqsjazbsvrpo.supabase.co">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js?v=20261212-koala30"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261212-progress1">
+  <script type="module" src="./app.js?v=20261212-progress1"></script>
 </head>
 <body>
   <main class="shell">
@@ -113,8 +113,16 @@
         <button id="backBtn" class="button button-quiet" type="button">← Înapoi</button>
         <div class="timer"><span class="sync-dot"></span><span id="timerLabel">45:00</span></div>
       </div>
-      <div class="test-progress"><span id="progressBar"></span></div>
-      <div class="test-meta"><span id="testTitleDisplay">Test KOALA</span><span id="questionPosition"></span></div>
+      <p class="test-meta" id="testTitleDisplay">Test KOALA</p>
+      <div class="test-progress-summary">
+        <div class="test-progress-labels">
+          <span id="questionPosition"></span>
+          <strong id="questionsRemaining"></strong>
+        </div>
+        <div id="testProgress" class="test-progress" role="progressbar" aria-label="Întrebări cu răspuns" aria-valuemin="0" aria-valuemax="35" aria-valuenow="0">
+          <span id="progressBar"></span>
+        </div>
+      </div>
       <div id="testNotice" class="notice" role="status" hidden></div>
       <article id="questionCard" class="panel question-card"></article>
       <div class="test-controls">
@@ -132,6 +140,9 @@
 
     <section id="resultView" class="result-view" hidden>
       <div class="panel result-panel">
+        <div class="result-top-actions">
+          <button id="resultBackTopBtn" class="button button-quiet" type="button">Înapoi la teste</button>
+        </div>
         <div class="result-icon">✓</div>
         <p class="eyebrow">TEST ÎNCHEIAT</p>
         <h1 id="resultScore">—</h1>
