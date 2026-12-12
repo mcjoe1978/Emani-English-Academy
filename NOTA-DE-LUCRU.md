@@ -27,3 +27,9 @@ Verificat local — 36 de cazuri pentru ambele coșuri și simulările de microf
 În pagina elevului apare doar ultima încercare dacă este încă deschisă. Generarea confirmată elimină imediat cardul precedent. După finalizare nu reapar simulări vechi. Rezultatele și istoricul părintelui rămân disponibile.
 
 Verificat local cu date simulate — listă goală, două simulări începute, ultima finalizată, test lipsă, fără dată de început, istoric părinte. Urmează verificarea în cont pe iPhone, inclusiv revenirea după finalizare. Rămâne deschisă proba Speaking în Safari.
+
+## Meniul elevului · grid1
+
+Patru butoane egale în două rânduri. Sus sunt simulările KOALA și Cambridge, jos Vocabular A1 și Învață gramatică. Cambridge deschide antrenamentul existent, fără „A1 Movers” în meniu.
+
+Verificat în Chromium la 320, 375, 393, 430 și 1024 px — dimensiuni egale, fără depășire orizontală, Cambridge deschide exercițiile. Rămân de verificat pe iPhone microfonul și reluarea simulării KOALA.

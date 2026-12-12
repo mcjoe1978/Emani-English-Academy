@@ -544,8 +544,7 @@ loadApp().catch((error) => { showView("authView"); $("authMessage").textContent 
 const practiceButton = document.createElement('button');
 practiceButton.type = 'button';
 practiceButton.className = 'button button-primary';
-practiceButton.textContent = 'Generează un test nou';
-$('studentTests').before(practiceButton);
+practiceButton.textContent = 'Generează simulare\nKOALA';
 practiceButton.addEventListener('click', async () => {
   setBusy(practiceButton, true, 'Se generează…');
   try {
@@ -562,14 +561,17 @@ practiceButton.addEventListener('click', async () => {
   finally { setBusy(practiceButton, false); }
 });
 
-practiceButton.textContent = 'Generează simulare KOALA · 35 întrebări';
+
 $('questionCount').replaceChildren(new Option('35 întrebări · 45 minute','35'));
 const panel = document.createElement('section');
-practiceButton.after(panel);
+$('studentTests').before(panel);
 const lessons = [ ['A sau an?', 'Înaintea unui substantiv la singular, alege a înaintea unui sunet de consoană și an înaintea unui sunet de vocală. A cat. An apple.', ['I have ___ orange.|an|a|two','She has ___ pencil.|a|an|two','He eats ___ egg.|an|a|two','We see ___ dog.|a|an|two']], ['There is sau there are?', 'Pentru un singur lucru folosim there is. Pentru mai multe folosim there are. There is a tree. There are two birds.', ['There ___ two cats here.|are|is|am','There ___ a book here.|is|are|am','There ___ five apples.|are|is|am','There ___ one ruler.|is|are|am']]];
 function shuffle(items){ const copy=[...items]; for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy; }
 function control(host,label,click){const b=document.createElement('button');b.type='button';b.className='button button-primary';b.textContent=label;b.onclick=click;host.append(b);return b;}
 const menu=document.createElement('div'), exercise=document.createElement('div');panel.append(menu,exercise);
+menu.className='practice-menu';
+menu.append(practiceButton);
+control(menu,'Generează simulare\nCambridge',moversHome);
 async function quiz(mode,concept,prompt,choices,explanation,next){exercise.replaceChildren();const h=document.createElement('h3');h.textContent=prompt;exercise.append(h);const buttons=[];for(const choice of shuffle(choices)){buttons.push(control(exercise,choice,async()=>{buttons.forEach(b=>b.disabled=true);const correct=choice===choices[0];
       for (const b of buttons) {
         const right = b.textContent === choices[0];
@@ -723,7 +725,7 @@ control(menu, 'Învață gramatică', () => {
 
 // Original Movers practice: a picnic in the park.
 function moversHome() {
-  exercise.innerHTML = '<h3>Cambridge · A1 Movers</h3><p>A picnic in the park · Antrenament EMANI</p>';
+  exercise.innerHTML = '<h3>Cambridge</h3><p>A picnic in the park · Antrenament EMANI</p>';
   control(exercise,'Reading & Writing',()=>{
     exercise.innerHTML='<h3>Read and write one word</h3><p style="font-size:2rem" aria-label="A picnic basket with three pears and two apples">🧺　🍐🍐🍐　🍎🍎</p><p>Lucy and Ben take this basket to the park. Lucy wants to share the green fruit with her friends.</p><label>Complete the sentence: Lucy wants to share the <input aria-label="Missing word" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="one word">.</label>';
     const input=exercise.querySelector('input');
@@ -869,7 +871,7 @@ function basketSpeaking(step) {
     active = false; stop(); observer.disconnect(); row.replaceChildren();
     moversResult('Speaking',verified?'picnic-'+basket:'picnic-repeat',verified?true:null,
       verified?'Ai identificat fructul corect! Într-o propoziție poți spune: '+model:'Ai exersat după model. Răspunsul oral nu a fost verificat.',
-      step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Movers');
+      step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Cambridge');
   };
   function practiceWithoutMic() {
     stop(); row.replaceChildren();
@@ -938,7 +940,7 @@ function basketSpeaking(step) {
   confirm.hidden=true;
   control(row,'Exersează fără microfon',practiceWithoutMic);
 }
-async function moversResult(skill,concept,correct,message,next=moversHome,label='Înapoi la Movers'){
+async function moversResult(skill,concept,correct,message,next=moversHome,label='Înapoi la Cambridge'){
   const result=document.createElement('p');
   result.setAttribute('role','status');
   result.textContent=message;
@@ -955,4 +957,3 @@ async function moversResult(skill,concept,correct,message,next=moversHome,label=
     if(saving.isConnected)saving.textContent='Progresul nu s-a putut salva. Poți continua.';
   }
 }
-control(menu,'Cambridge · A1 Movers',moversHome);
