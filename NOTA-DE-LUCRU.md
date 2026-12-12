@@ -39,3 +39,9 @@ Verificat în Chromium la 320, 375, 393, 430 și 1024 px — dimensiuni egale, f
 Lista completă reunește Starters și Movers în 21 de categorii tematice și 12 grupe gramaticale din PDF. Cele 999 de fișe unice pot apărea în mai multe categorii. Căutarea deschide grupurile cu rezultate. Rundele mixte de 10 rămân disponibile.
 
 Verificat în Chromium la 375 px — 33 de grupuri, 999 de fișe unice, 47 la Animale, căutare, revenire și pornire rundă. La schimbarea ordinii datelor trebuie actualizați indicii VOCAB_TOPICS. Urmează verificarea pe iPhone, inclusiv Speaking și reluarea KOALA.
+
+## A1 Vocabulary · english2
+
+Toate cele 33 de titluri urmează PDF-ul în engleză. Meniul de vocabular, căutarea, indiciile, întrebările și feedbackul sunt în engleză. Traducerile rămân în română. Practise pornește până la 10 fișe din categoria aleasă. Names rămâne pentru consultare.
+
+Verificat în Chromium la 375 px cu salvarea simulată — lista de 999, căutare, rundă mixtă, 10 întrebări Animals, continuare și Materials cu o singură fișă. Traducerile și apartenența la categorii au rămas identice. Urmează verificarea în Safari pe iPhone, inclusiv Speaking și reluarea KOALA.

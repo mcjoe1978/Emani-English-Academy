@@ -1,4 +1,4 @@
-import { VOCABULARY, VOCAB_TOPICS } from './vocabulary-data.js?v=20261212-topics1';
+import { VOCABULARY, VOCAB_TOPICS } from './vocabulary-data.js?v=20261212-english2';
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 
 const SUPABASE_URL = "https://tanroghoaqsjazbsvrpo.supabase.co";
@@ -582,8 +582,9 @@ async function quiz(mode,concept,prompt,choices,explanation,next){exercise.repla
           b.textContent = (right ? '✓ ' : '✗ ') + b.textContent;
         }
       } const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Greșit. Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
-control(menu,'Vocabular A1',()=>{
-  let remaining=[];
+control(menu,'A1 Vocabulary',()=>{
+  const queues=new Map();
+  const remaining=[];queues.set('all',remaining);
   // Merge identical cards across the two source lists without collapsing different meanings.
   const cardsByKey=new Map(Object.values(VOCABULARY).flat().map(card=>[JSON.stringify(card),card]));
   const cardBank=[...cardsByKey.values()].sort((a,b)=>a[0].localeCompare(b[0],'en'));
@@ -594,24 +595,24 @@ control(menu,'Vocabular A1',()=>{
   const variants=value=>clean(value).replace(/\([^)]*\)/g,'').split(/\s*[\/;,]\s*/).map(x=>x.trim()).filter(Boolean);
   function selection(){
     exercise.replaceChildren();
-    label('h3','Vocabular A1',exercise);
+    label('h3','A1 Vocabulary',exercise);
     const info=label('p','',exercise);
     const actions=document.createElement('div');exercise.append(actions);
-    const begin=control(actions,'Exersează 10 fișe',()=>round());
-    control(actions,'Vezi lista completă',()=>study());
+    const begin=control(actions,'Practise 10 cards',()=>round());
+    control(actions,'View the full list',()=>study());
     function update(){
-      info.textContent=cardBank.length+' fișe în listă. Prenumele sunt doar pentru consultare.';
-      begin.textContent=remaining.length&&remaining.length<10?'Exersează '+remaining.length+' fișe':'Exersează 10 fișe';
+      info.textContent=cardBank.length+' cards. Names are for reading only.';
+      begin.textContent=remaining.length&&remaining.length<10?'Practise '+remaining.length+(remaining.length===1?' card':' cards'):'Practise 10 cards';
     }
     update();
   }
   function study(){
     exercise.replaceChildren();
-    label('h3','Lista completă · A1',exercise);
-    control(exercise,'Înapoi la Vocabular',selection);
-    const field=document.createElement('label');field.textContent='Caută în engleză sau română';
+    label('h3','Full vocabulary list · A1',exercise);
+    control(exercise,'Back to Vocabulary',selection);
+    const field=document.createElement('label');field.textContent='Search in English or Romanian';
     const query=document.createElement('input');query.type='search';query.autocomplete='off';
-    query.placeholder='Ex.: pencil sau creion';field.append(query);exercise.append(field);
+    query.placeholder='Try “pencil” or “animals”';field.append(query);exercise.append(field);
     const count=label('p','',exercise);count.setAttribute('aria-live','polite');
     const list=document.createElement('div');exercise.append(list);
     const source=Object.values(VOCABULARY).flat();
@@ -638,40 +639,45 @@ control(menu,'Vocabular A1',()=>{
           const [en,ro,hint]=card;
           const item=label('li','',entries);
           label('strong',en,item).lang='en';
-          item.append((hint?' ('+hint+')':'')+' — '+ro);
+          item.append((hint?' ('+hint+')':'')+' — ');
+          label('span',ro,item).lang='ro';
+        }
+        const practice=cards.filter(c=>c[3]!=='name');
+        if(practice.length){
+          if(!queues.has(title))queues.set(title,[]);
+          control(group,'Practise '+title,()=>round(practice,title,queues.get(title)));
         }
         group.append(entries);group.open=!!q;list.append(group);
       }
-      count.textContent=!found.size?'Nicio fișă găsită. Încearcă alt cuvânt.':
-        found.size+' din '+cardBank.length+' fișe unice. Unele apar în mai multe categorii.';
+      count.textContent=!found.size?'No matches. Try another word.':
+        found.size+' of '+cardBank.length+' unique cards. Some appear in more than one group.';
     }
     query.oninput=draw;draw();
   }
-  function round(){
-    const bank=cardBank.filter(card=>card[3]!=='name');
-    if(!remaining.length)remaining=shuffle(bank);
+  function round(bank=cardBank.filter(card=>card[3]!=='name'),topic='',remaining=queues.get('all')){
+    if(!remaining.length)remaining.push(...shuffle(bank));
     const cards=remaining.splice(0,10);
     let at=0,score=0;
     function ask(){
       exercise.replaceChildren();
       if(at===cards.length){
-        label('h3','Ai terminat runda!',exercise);
-        label('p','Scor: '+score+' din '+cards.length,exercise);
-        control(exercise,'Continuă cu alte fișe',round);
-        control(exercise,'Înapoi la Vocabular',selection);
+        label('h3','Round complete!',exercise);
+        label('p','Score: '+score+' of '+cards.length,exercise);
+        control(exercise,'Practise more cards',()=>round(bank,topic,remaining));
+        control(exercise,'Back to Vocabulary',selection);
         return;
       }
       const [en,ro,hint,kind]=cards[at];
-      control(exercise,'Înapoi la Vocabular',()=>{
+      control(exercise,'Back to Vocabulary',()=>{
         remaining.unshift(...cards.slice(at));
         selection();
       });
-      label('p','A1 · '+(at+1)+'/'+cards.length,exercise);
-      label('h3','Ce înseamnă „'+en+'”?',exercise);
+      label('p',(topic||'A1')+' · '+(at+1)+'/'+cards.length,exercise);
+      label('h3','What does “'+en+'” mean?',exercise);
       if(hint)label('p','Context: '+hint,exercise);
-      const answers=new Set(bank.filter(row=>row[0].toLowerCase()===en.toLowerCase())
+      const answers=new Set(cardBank.filter(row=>row[0].toLowerCase()===en.toLowerCase())
         .flatMap(row=>variants(row[1])));
-      const candidates=shuffle(bank.filter(row=>row[0]!==en));
+      const candidates=[...shuffle(bank.filter(row=>row[0]!==en)),...shuffle(cardBank.filter(row=>row[3]!=='name'&&row[0]!==en&&!bank.includes(row)))];
       const pool=kind?[...candidates.filter(row=>row[3]===kind),...candidates]:candidates;
       const wrong=[];
       for(const row of pool){
@@ -696,14 +702,15 @@ control(menu,'Vocabular A1',()=>{
           const correct=value===ro;
           if(correct)score++;
           at++;
-          const feedback=label('p',correct?'Corect!':'Răspuns corect: '+ro+'.',exercise);
+          const feedback=label('p',correct?'Correct!':'Correct answer: '+ro+'.',exercise);
           feedback.setAttribute('role','status');
-          control(exercise,'Continuă',ask);
+          control(exercise,'Next',ask);
           void Promise.resolve(supabase.from('academy_practice_log')
             .insert({mode:'Vocabular',concept:en,correct}))
-            .then(({error})=>{if(error&&feedback.isConnected)feedback.append(' Progresul nu a putut fi salvat.');})
-            .catch(()=>{if(feedback.isConnected)feedback.append(' Progresul nu a putut fi salvat.');});
+            .then(({error})=>{if(error&&feedback.isConnected)feedback.append(' Your progress could not be saved.');})
+            .catch(()=>{if(feedback.isConnected)feedback.append(' Your progress could not be saved.');});
         }));
+        buttons.at(-1).lang='ro';
       }
     }
     ask();

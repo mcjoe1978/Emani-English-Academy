@@ -47,3 +47,4 @@
 .vocab-topic ul {list-style:none;padding:0 12px;margin:0}
 .vocab-topic li {padding:12px 0;line-height:1.45;font-size:15px;overflow-wrap:anywhere}
 .vocab-topic li+li {border-top:1px solid var(--line)}
+.vocab-topic > button {margin:10px 12px 0;max-width:calc(100% - 24px)}
