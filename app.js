@@ -545,7 +545,7 @@ loadApp().catch((error) => { showView("authView"); $("authMessage").textContent 
 const practiceButton = document.createElement('button');
 practiceButton.type = 'button';
 practiceButton.className = 'button button-primary';
-practiceButton.textContent = 'Generează simulare\nKOALA';
+practiceButton.textContent = 'Simulare\nKOALA';
 practiceButton.addEventListener('click', async () => {
   setBusy(practiceButton, true, 'Se generează…');
   try {
@@ -571,7 +571,7 @@ function control(host,label,click){const b=document.createElement('button');b.ty
 const menu=document.createElement('div'), exercise=document.createElement('div');panel.append(menu,exercise);
 menu.className='practice-menu';
 menu.append(practiceButton);
-control(menu,'Generează simulare\nCambridge',moversHome);
+control(menu,'Simulare\nCambridge',moversHome);
 control(menu,'A1 Vocabulary',()=>{
   const queues=new Map();
   const remaining=[];queues.set('all',remaining);

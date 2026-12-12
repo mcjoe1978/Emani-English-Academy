@@ -59,3 +59,7 @@ Fiecare lecție afișează acuratețea pe ultimele maximum 10 răspunsuri, inclu
 Adaptive test selectează 10 întrebări, până la 6 pentru dificultăți recente și restul din teme mai puțin lucrate. Cel mult 3 întrebări pe lecție și 2 pe regulă. Răspunsul corect scoate regula din prioritatea imediată. Ultimul set adaptiv este exclus în același browser cu stocare disponibilă.
 
 Verificat în Chromium la 375 px cu baza simulată — 12 runde adaptive, exemplu nou pe regula greșită, istoric vechi, scoruri, lipsa repetărilor consecutive, separare între elevi și eroare de salvare. Urmează verificarea în cont pe iPhone a sincronizării, Speaking și reluării KOALA.
+
+## Meniul elevului · simulare1
+
+Butoanele se numesc „Simulare KOALA” și „Simulare Cambridge”. Grila și funcțiile rămân identice. Urmează verificările pe iPhone menționate anterior.
