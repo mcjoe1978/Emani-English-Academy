@@ -15,3 +15,9 @@ Rezolvat în cod — „Te ascult” apare la confirmarea pornirii. Dacă servic
 Teste locale cu recunoaștere simulată — ambele coșuri, pornire blocată, oprire blocată, permisiune refuzată, încheiere fără text, răspuns corect și continuare după model. Verificat și cazul fără suport de recunoaștere.
 
 Deschis — verificarea pe Safari cu microfon real. Următorul pas este parcurgerea ambelor coșuri pe iPhone, întâi cu acces permis, apoi cu acces refuzat și continuare după model.
+
+## Speaking · keywords1
+
+Rezolvat — la „What fruit…?” acceptăm numele fructului și răspunsuri scurte precum „First basket, two apples”. Dacă apar coșul și cantitatea, verificăm și aceste detalii. Oferim propoziția completă ca model. Formulările neclare pot fi reluate.
+
+Verificat local — 36 de cazuri pentru ambele coșuri și simulările de microfon. Deschis — transcrierea reală pe Safari. Urmează proba cu „First basket, two apples” și „Second basket, two pears” pe iPhone, inclusiv compararea textului afișat cu ce s-a spus.

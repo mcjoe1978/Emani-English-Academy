@@ -798,24 +798,29 @@ function moversHome() {
   control(exercise,'Speaking · Exersează singură',()=>basketSpeaking(0));
 }
 function assessBasketSpeech(heard, step) {
-  const fruit = step ? 'pears' : 'apples';
-  const wrongFruit = step ? 'apples?' : 'pears?';
-  const [ord, num, digit] = step ? ['second', 'two', '2'] : ['first', 'one', '1'];
-  const [wrongOrd, wrongNum, wrongDigit] = step ? ['first', 'one', '1'] : ['second', 'two', '2'];
-  const ordinal = ord+'|'+digit+(step?'nd':'st');
-  const wrongOrdinal = wrongOrd+'|'+wrongDigit+(step?'st':'nd');
-  const t = heard.toLowerCase().replace(/[’‘]/g, "'").replace(/\bthere're\b/g, 'there are').replace(/\bthere's\b/g, 'there is').replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\bbasket no (?=\d|one\b|two\b|first\b|second\b)/g, 'basket number ');
-  if (!t) return 'unverified';
-  if (new RegExp('\\b(?:'+wrongOrdinal+') (?:basket|one)\\b|\\bbasket (?:number |no )?(?:'+wrongNum+'|'+wrongDigit+'|'+wrongOrdinal+')\\b|\\b(?:in|inside) (?:the )?other basket\\b').test(t)) return 'basket';
-  if (new RegExp('\\b(?:'+wrongFruit+')\\b').test(t)) return 'fruit';
-  if (/\b(?:no|not|never)\b|n't\b/.test(t)) return 'unverified';
-  if (t === fruit || t === fruit.slice(0,-1)) return 'correct';
-  const item = '(?:(?:two|2) )?(?:(?:'+(step?'green|yellow':'red')+') )?'+fruit;
-  const basket = '(?:the )?(?:(?:'+ordinal+') (?:basket|one)|basket(?: (?:number |no )?(?:'+num+'|'+digit+'|'+ordinal+'))?)';
-  const place = '(?: (?:in|inside) '+basket+')?';
-  if (new RegExp('^(?:(?:there are|i can see|i see|they are|i can see that there are) )?'+item+place+'$|^'+basket+' (?:has|contains) '+item+'$|^(?:in|inside) '+basket+' there are '+item+'$').test(t)) return 'correct';
-  if (new RegExp('\\bthere is\\b.*\\b'+fruit+'\\b').test(t)) return 'plural';
-  return 'unverified';
+  const t = heard.toLowerCase().replace(/[’‘]/g, "'").replace(/\bbascket\b/g,'basket')
+    .replace(/[^a-z0-9']+/g,' ').trim().replace(/\bbasket no (?=\d|one\b|two\b)/g,'basket number ');
+  if (!t || /\b(no|not|never|without|zero|none)\b|n't\b/.test(t)) return 'unverified';
+  const target = step ? /\bpears?\b/ : /\bapples?\b/;
+  const other = step ? /\bapples?\b/ : /\bpears?\b/;
+  if (other.test(t)) return 'fruit';
+  if (!target.test(t)) return 'unverified';
+
+  // A number directly before the fruit describes quantity, even in "first basket two apples".
+  const rest = t.replace(/\b(two|2) (?=(?:(?:red|green|yellow) )?(?:apples?|pears?)\b)/g,'paircount ');
+  if (/\b(one|three|four|five|six|seven|eight|nine|ten|\d+) (?:red |green |yellow )?(?:apples?|pears?)\b/.test(rest)) return 'quantity';
+  let wrongBasket = false;
+  const words = rest.replace(/\bbasket (?:number )?(one|two|\d+)\b|\b(first|1st|second|2nd|third|3rd|other)\b/g, (_,number,ordinal)=>{
+    const valid = step ? ['second','2nd','two','2'] : ['first','1st','one','1'];
+    if (!valid.includes(number || ordinal)) wrongBasket=true;
+    return ' ';
+  }).trim();
+  if (wrongBasket) return 'basket';
+  if (/\b(one|three|four|five|six|seven|eight|nine|ten|\d+)\b/.test(words)) return 'quantity';
+  // Keep unrelated statements and ambiguous transcripts out of automatic scoring.
+  const allowed = new Set("i can see that there are is there's there're they they're the in inside has contains basket apples apple pears pear and here paircount two red green yellow".split(' '));
+  if (words.split(/\s+/).some(w=>!allowed.has(w))) return 'unverified';
+  return 'correct';
 }
 function basketSpeaking(step) {
   const fruit = step ? 'pears' : 'apples';
@@ -851,7 +856,7 @@ function basketSpeaking(step) {
     if(!active)return;
     active = false; stop(); observer.disconnect(); row.replaceChildren();
     moversResult('Speaking',verified?'picnic-'+basket:'picnic-repeat',verified?true:null,
-      verified?'Răspunsul transcris se potrivește. Model: '+model:'Ai exersat după model. Răspunsul oral nu a fost verificat.',
+      verified?'Ai identificat fructul corect! Într-o propoziție poți spune: '+model:'Ai exersat după model. Răspunsul oral nu a fost verificat.',
       step===0?()=>basketSpeaking(1):moversHome,step===0?'Continuă cu al doilea coș':'Înapoi la Movers');
   };
   function practiceWithoutMic() {
@@ -914,7 +919,7 @@ function basketSpeaking(step) {
     feedback.textContent={
       basket:'Transcrierea indică alt coș. Privește coșul '+(step+1)+' și încearcă din nou.',
       fruit:'Transcrierea numește alt fruct. Privește coșul '+(step+1)+' și numește fructul.',
-      plural:'Pentru două fructe, începe cu «There are». Poți spune și doar numele fructelor.',
+      quantity:'Privește din nou coșul '+(step+1)+' și numără fructele. Poți spune și doar numele fructului.',
       unverified:'Nu am putut verifica formularea. Spune doar numele fructului sau compară cu modelul.'
     }[verdict];
   });
