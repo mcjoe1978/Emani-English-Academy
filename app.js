@@ -1,3 +1,4 @@
+import { grammar } from './grammar.js?v=grammar1';
 import { VOCABULARY, VOCAB_TOPICS } from './vocabulary-data.js?v=20261212-english2';
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 
@@ -565,23 +566,12 @@ practiceButton.addEventListener('click', async () => {
 $('questionCount').replaceChildren(new Option('35 întrebări · 45 minute','35'));
 const panel = document.createElement('section');
 $('studentTests').before(panel);
-const lessons = [ ['A sau an?', 'Înaintea unui substantiv la singular, alege a înaintea unui sunet de consoană și an înaintea unui sunet de vocală. A cat. An apple.', ['I have ___ orange.|an|a|two','She has ___ pencil.|a|an|two','He eats ___ egg.|an|a|two','We see ___ dog.|a|an|two']], ['There is sau there are?', 'Pentru un singur lucru folosim there is. Pentru mai multe folosim there are. There is a tree. There are two birds.', ['There ___ two cats here.|are|is|am','There ___ a book here.|is|are|am','There ___ five apples.|are|is|am','There ___ one ruler.|is|are|am']]];
 function shuffle(items){ const copy=[...items]; for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy; }
 function control(host,label,click){const b=document.createElement('button');b.type='button';b.className='button button-primary';b.textContent=label;b.onclick=click;host.append(b);return b;}
 const menu=document.createElement('div'), exercise=document.createElement('div');panel.append(menu,exercise);
 menu.className='practice-menu';
 menu.append(practiceButton);
 control(menu,'Generează simulare\nCambridge',moversHome);
-async function quiz(mode,concept,prompt,choices,explanation,next){exercise.replaceChildren();const h=document.createElement('h3');h.textContent=prompt;exercise.append(h);const buttons=[];for(const choice of shuffle(choices)){buttons.push(control(exercise,choice,async()=>{buttons.forEach(b=>b.disabled=true);const correct=choice===choices[0];
-      for (const b of buttons) {
-        const right = b.textContent === choices[0];
-        if (right || b.textContent === choice) {
-          b.style.background = right ? '#146740' : '#a51f31';
-          b.style.color = 'white';
-          b.style.opacity = '1';
-          b.textContent = (right ? '✓ ' : '✗ ') + b.textContent;
-        }
-      } const msg=document.createElement('p');msg.textContent=(correct?'Corect! ':'Greșit. Răspuns corect: '+choices[0]+'. ')+explanation;exercise.append(msg);const {error}=await supabase.from('academy_practice_log').insert({mode,concept,correct});if(error)setNotice(errorText(error),true);control(exercise,'Continuă',()=>next(correct));}));}}
 control(menu,'A1 Vocabulary',()=>{
   const queues=new Map();
   const remaining=[];queues.set('all',remaining);
@@ -718,36 +708,110 @@ control(menu,'A1 Vocabulary',()=>{
   selection();
 });
 
-control(menu, 'Învață gramatică', () => {
-  const cards = lessons.flatMap(([topic, rule, items]) => items.map(item => {
-    const [prompt, answer, alternative] = item.split('|');
-    return { topic, rule, prompt, answers: [answer, alternative] };
-  }));
-  const pairs = [
-    ['He ___ my brother.', 'is', 'are', 'Cu he folosim is.'],
-    ['My sisters ___ at home.', 'are', 'is', 'My sisters este la plural. Folosim are.'],
-    ['I ___ a red bag.', 'have', 'has', 'Cu I folosim have.'],
-    ['She ___ a new bike.', 'has', 'have', 'Cu she folosim has.'],
-    ['___ are my new shoes.', 'These', 'This', 'Shoes este la plural. Folosim these.'],
-    ['___ is my pencil.', 'This', 'These', 'Pencil este la singular. Folosim this.'],
-    ['Ben ___ football every Friday.', 'plays', 'play', 'Ben este o singură persoană. La prezent, play devine plays.'],
-    ['We ___ football every Friday.', 'play', 'plays', 'Cu we folosim forma de bază play.']
-  ];
-  for (const [prompt, answer, other, rule] of pairs) {
-    cards.push({topic: [answer, other].sort().join(' / '), rule, prompt, answers: [answer, other]});
+control(menu,'A1–A2 Grammar',()=>{
+  const root=document.createElement('section');
+  root.lang='en';root.className='grammar';
+  exercise.replaceChildren(root);
+  function add(tag,text,parent=root){
+    const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
   }
-  let deck = shuffle(cards);
-  function nextCard() {
-    if (!deck.length) deck = shuffle(cards);
-    const card = deck.shift();
-    quiz('Gramatică', card.topic, card.prompt, card.answers, card.rule, correct => {
-      if (!correct) deck.splice(3, 0, card);
-      nextCard();
-    });
+  function page(title){
+    root.replaceChildren();
+    const heading=add('h3',title);heading.tabIndex=-1;heading.focus({preventScroll:true});
+    if(root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'});
   }
-  nextCard();
+  function home(){
+    page('A1–A2 Grammar');
+    add('p','Pick a lesson or try 10 questions from different topics.');
+    control(root,'Mixed test · 10 questions',()=>start());
+    const search=add('input','');search.type='search';search.placeholder='Find a lesson';search.setAttribute('aria-label','Find a lesson');
+    const count=add('p','');count.setAttribute('role','status');
+    const list=add('div','');
+    function draw(){
+      list.replaceChildren();
+      const query=search.value.trim().toLowerCase();
+      const matches=grammar.filter(t=>(t.title+' '+t.rule+' '+t.groups.map(g=>g[0].why).join(' ')).toLowerCase().includes(query));
+      count.textContent=matches.length?matches.length+' of '+grammar.length+' lessons':'No lessons found. Try another word.';
+      for(const topic of matches){
+        const group=add('details','',list);group.className='vocab-topic';
+        add('summary',topic.title,group);
+        add('p',topic.rule,group);
+        add('p','Example: '+topic.example,group);
+        control(group,'Practise · 10 questions',()=>start(topic));
+      }
+    }
+    search.oninput=draw;draw();
+    const source=add('a','Explore A1–A2 grammar on British Council LearnEnglish');
+    source.href='https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2';
+    source.target='_blank';source.rel='noopener noreferrer';
+  }
+  function complete(q){
+    return q.prompt.replace('___',q.choices[0]==='no article'?'':q.choices[0]).replace(/ +/g,' ');
+  }
+  function start(topic){
+    const key='emani:grammar:v1:'+currentUser.id+':'+(topic?.id??'mixed');
+    let last=[];
+    try{const data=JSON.parse(localStorage.getItem(key));if(Array.isArray(data))last=data;}catch{}
+    const fresh=pool=>shuffle(pool.filter(q=>!last.includes(q.prompt)));
+    const questions=topic?shuffle(topic.groups.flatMap(group=>fresh(group).slice(0,2))):
+      shuffle(grammar).slice(0,10).map(t=>fresh(t.groups.flat())[0]);
+    try{localStorage.setItem(key,JSON.stringify(questions.map(q=>q.prompt)));}catch{}
+    const mistakes=[];
+    let index=0,unsaved=false;
+    const warning=()=>{if(!root.querySelector('.save-warning'))add('p','Some answers could not be saved. You can keep practising.').className='save-warning';};
+    function show(){
+      const q=questions[index];
+      if(!q){
+        page('Score: '+(10-mistakes.length)+' / 10');
+        add('p',mistakes.length?'Let’s review your answers.':'Excellent! All 10 answers are correct.');
+        control(root,'New test',()=>start(topic));
+        control(root,'Back to Grammar',home);
+        for(const [card,answer] of mistakes){
+          add('h4',card.title);
+          add('p',card.prompt);
+          add('p','Your answer: '+answer).className='incorrect';
+          add('strong',complete(card));
+          add('p',card.why);
+        }
+        if(unsaved)warning();
+        return;
+      }
+      page(q.title);
+      const progress=add('progress','');progress.max=10;progress.value=index;progress.setAttribute('aria-label','Questions answered');
+      add('p','Question '+(index+1)+' of 10');
+      add('h4',q.prompt);
+      const answers=add('div','');answers.className='grammar-options';
+      const feedback=add('div','');feedback.setAttribute('role','status');
+      let locked=false;
+      for(const choice of shuffle(q.choices)){
+        control(answers,choice,()=>{
+          if(locked)return;
+          locked=true;
+          const correct=choice===q.choices[0];
+          if(!correct)mistakes.push([q,choice]);
+          for(const btn of answers.children){
+            btn.disabled=true;
+            const right=btn.textContent===q.choices[0];
+            if(right||btn.textContent===choice){
+              btn.classList.add(right?'right':'wrong');
+              btn.prepend(right?'✓ ':'✗ ');
+            }
+          }
+          progress.value=++index;
+          add('strong',correct?'Correct!':'Correct answer: '+q.choices[0],feedback);
+          add('p',complete(q),feedback);add('p',q.why,feedback);
+          const next=control(feedback,index===10?'See results':'Next',show);
+          if(next.getBoundingClientRect().bottom>innerHeight)feedback.scrollIntoView({block:'nearest'});
+          const fail=()=>{unsaved=true;if(feedback.isConnected)warning();};
+          Promise.resolve().then(()=>supabase.from('academy_practice_log').insert({mode:'Gramatică',concept:q.title,correct})).then(({error})=>{if(error)fail();}).catch(fail);
+        });
+      }
+      control(root,'Back to Grammar',home).classList.add('grammar-back');
+    }
+    show();
+  }
+  home();
 });
-
 // Original Movers practice: a picnic in the park.
 function moversHome() {
   exercise.innerHTML = '<h3>Cambridge</h3><p>A picnic in the park · Antrenament EMANI</p>';

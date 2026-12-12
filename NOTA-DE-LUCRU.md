@@ -45,3 +45,9 @@ Verificat în Chromium la 375 px — 33 de grupuri, 999 de fișe unice, 47 la An
 Toate cele 33 de titluri urmează PDF-ul în engleză. Meniul de vocabular, căutarea, indiciile, întrebările și feedbackul sunt în engleză. Traducerile rămân în română. Practise pornește până la 10 fișe din categoria aleasă. Names rămâne pentru consultare.
 
 Verificat în Chromium la 375 px cu salvarea simulată — lista de 999, căutare, rundă mixtă, 10 întrebări Animals, continuare și Materials cu o singură fișă. Traducerile și apartenența la categorii au rămas identice. Urmează verificarea în Safari pe iPhone, inclusiv Speaking și reluarea KOALA.
+
+## A1–A2 Grammar · grammar1
+
+Sursa temelor este https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2. Cele 18 lecții au explicații, exemple și exerciții originale în engleză. Fiecare are 5 tipare cu câte 4 contexte. Testul ia 2 din fiecare tipar. Mixed test ia 10 teme diferite. Ultimul set se păstrează local pe elev și mod pentru a evita repetarea imediată. Feedbackul și recapitularea funcționează independent de salvarea răspunsurilor.
+
+Verificat în Chromium la 375 px cu salvare simulată — 360 de enunțuri distincte, 38 de teste, blocarea alegerii, scoruri 10/10 și 0/10, recapitulare, fără repetări între două runde consecutive în același mod. Urmează verificarea pe iPhone a unei runde în cont, a microfonului Speaking și a reluării KOALA.

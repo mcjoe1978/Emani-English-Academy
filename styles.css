@@ -48,3 +48,19 @@
 .vocab-topic li {padding:12px 0;line-height:1.45;font-size:15px;overflow-wrap:anywhere}
 .vocab-topic li+li {border-top:1px solid var(--line)}
 .vocab-topic > button {margin:10px 12px 0;max-width:calc(100% - 24px)}
+
+.grammar {scroll-margin-top:85px;overflow-wrap:anywhere}
+.grammar > input,.grammar > a {display:block;margin:18px 0;width:100%}
+.grammar > a {color:var(--forest);font-size:14px}
+.grammar details p {margin:12px 14px;line-height:1.55}
+.grammar details .button {margin-bottom:14px}
+.grammar progress {width:100%;accent-color:var(--forest)}
+.grammar h4 {font-size:18px;line-height:1.45;margin:16px 0}
+.grammar-options {display:grid;gap:8px;margin-bottom:16px}
+.grammar-options button {min-height:48px;font-size:16px}
+.grammar-options button:disabled {background:#e8eee9;color:#405548;opacity:1}
+.grammar-options button.right {background:#146740;color:white}
+.grammar-options button.wrong {background:#a51f31;color:white}
+.grammar .incorrect {color:#a51f31}
+.grammar > button {margin:6px 6px 6px 0}
+.grammar .grammar-back {background:transparent;color:var(--forest);text-decoration:underline}
