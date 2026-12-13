@@ -1035,7 +1035,9 @@ function assessBasketSpeech(heard, step) {
   if (words.split(/\s+/).some(w=>!allowed.has(w))) return 'unverified';
   return 'correct';
 }
+let appleSpeechAttempted=false;
 function basketSpeaking(step) {
+  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const fruit = step ? 'pears' : 'apples';
   const basket = step ? 'second' : 'first';
   const model = 'There are two '+fruit+' in the '+basket+' basket.';
@@ -1049,6 +1051,7 @@ function basketSpeaking(step) {
   function readyForRetry(){
     mic.disabled=false;
     mic.textContent='Vorbește din nou';
+    if(appleMobile)keyboard.style.display='none';
   }
   function waitForSpeech(current, delay) {
     clearTimeout(timer);
@@ -1092,10 +1095,31 @@ function basketSpeaking(step) {
       window.speechSynthesis.speak(u);
     });
     control(row,'Am comparat cu modelul',()=>finish(false));
-    if (Recognition) control(row,'Încearcă din nou cu microfonul',()=>basketSpeaking(step));
+    control(row,'Încearcă din nou',()=>basketSpeaking(step));
   }
-  if (!Recognition) { practiceWithoutMic(); return; }
-  mic=control(row,'Vorbește în engleză',()=>{
+  const field=document.createElement('input');
+  field.type='text';field.lang='en-GB';field.autocomplete='off';field.autocapitalize='off';
+  field.spellcheck=false;field.placeholder='Your answer';field.setAttribute('aria-label','Răspuns în engleză');
+  field.style.cssText='display:block;width:100%;font-size:17px;margin:12px 0;padding:12px';
+  field.hidden=true;field.style.display='none';
+  row.append(field);
+  function dictate(){
+    stop();feedback.textContent='';
+    if(!field.hidden&&field.value.trim())heard=field.value.trim();
+    status.textContent=(heard?'Răspuns anterior: „'+heard+'”. ':'')+
+      'Alege tastatura engleză și apasă microfonul de pe tastatură. Spune răspunsul sau scrie-l aici.';
+    field.value='';field.hidden=false;field.style.display='block';
+    confirm.hidden=true;
+    mic.disabled=false;mic.textContent='Vorbește din nou';keyboard.style.display='none';
+    field.focus();
+    field.scrollIntoView({block:'center'});
+  }
+  field.oninput=()=>{confirm.hidden=!field.value.trim();feedback.textContent='';};
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&field.value.trim()){e.preventDefault();confirm.click();}};
+  const keyboardFirst=()=>!Recognition||(appleMobile&&appleSpeechAttempted);
+  mic=control(row,keyboardFirst()?'Dictează de la tastatură':'Vorbește în engleză',()=>{
+    if(!field.hidden||(!rec&&keyboardFirst())){dictate();return;}
+    if(appleMobile)appleSpeechAttempted=true;
     if(rec) { try {waitForSpeech(rec, 5000); rec.stop();} catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Apasă din nou sau folosește modelul.';} return; }
     window.speechSynthesis?.cancel(); heard=''; confirm.hidden=true; feedback.textContent='';
     try {
@@ -1137,7 +1161,10 @@ function basketSpeaking(step) {
     } catch {stop(); mic.textContent='Vorbește din nou'; status.textContent='Microfon indisponibil. Poți continua după model.';}
   });
   confirm=control(row,'Verifică răspunsul transcris',()=>{
-    const verdict=assessBasketSpeech(heard,step);
+    const answer=field.hidden?heard:field.value.trim();
+    if(!answer)return;
+    field.blur();
+    const verdict=assessBasketSpeech(answer,step);
     if(verdict==='correct') {finish(true);return;}
     confirm.hidden=true;
     feedback.textContent={
@@ -1148,6 +1175,8 @@ function basketSpeaking(step) {
     }[verdict];
   });
   confirm.hidden=true;
+  const keyboard=control(row,'Dictează sau scrie',dictate);
+  if(keyboardFirst())keyboard.style.display='none';
   control(row,'Exersează fără microfon',practiceWithoutMic);
 }
 async function moversResult(skill,concept,correct,message,next=moversHome,label='Înapoi la Cambridge'){

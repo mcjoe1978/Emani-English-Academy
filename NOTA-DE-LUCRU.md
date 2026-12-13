@@ -69,3 +69,9 @@ Butoanele se numesc „Simulare KOALA” și „Simulare Cambridge”. Grila și
 Speaking așteaptă închiderea recunoașterii înainte de a permite o nouă încercare. Dacă lipsește evenimentul final, butonul se reactivează după 3 secunde. „Two apples in the first one” se validează corect.
 
 În Chromium la 375 px am reprodus conflictul prin simularea eliberării întârziate a microfonului și am verificat reîncercările, ambele coșuri și revenirea fără eveniment final. Verificări locale suplimentare cu date simulate — Reading, blocarea Listening până la final, Vocabulary, Grammar și progres KOALA cu 35 de răspunsuri. Urmează confirmarea microfonului fizic în Safari și sincronizarea în cont.
+
+## 13 decembrie · dict1
+
+Pe iPhone, prima încercare folosește recunoașterea din browser dacă este disponibilă. Reîncercările și coșul următor folosesc un câmp pentru dictarea tastaturii sau răspuns scris. Transcrierea precedentă rămâne vizibilă la reîncercare. Se verifică textul, fără evaluarea pronunției. Pe alte dispozitive opțiunea este disponibilă separat.
+
+Verificat cu evenimente simulate în Chromium. Deschis — confirmarea dictării reale pe iPhone, cu tastatura în limba engleză. Repornirea recunoașterii Safari rămâne ocolită.
