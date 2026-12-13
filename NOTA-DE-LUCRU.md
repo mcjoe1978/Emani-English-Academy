@@ -63,3 +63,9 @@ Verificat în Chromium la 375 px cu baza simulată — 12 runde adaptive, exempl
 ## Meniul elevului · simulare1
 
 Butoanele se numesc „Simulare KOALA” și „Simulare Cambridge”. Grila și funcțiile rămân identice. Urmează verificările pe iPhone menționate anterior.
+
+## 13 decembrie 2026 · retry1
+
+Speaking așteaptă închiderea recunoașterii înainte de a permite o nouă încercare. Dacă lipsește evenimentul final, butonul se reactivează după 3 secunde. „Two apples in the first one” se validează corect.
+
+În Chromium la 375 px am reprodus conflictul prin simularea eliberării întârziate a microfonului și am verificat reîncercările, ambele coșuri și revenirea fără eveniment final. Verificări locale suplimentare cu date simulate — Reading, blocarea Listening până la final, Vocabulary, Grammar și progres KOALA cu 35 de răspunsuri. Urmează confirmarea microfonului fizic în Safari și sincronizarea în cont.

@@ -1020,7 +1020,7 @@ function assessBasketSpeech(heard, step) {
   if (!target.test(t)) return 'unverified';
 
   // A number directly before the fruit describes quantity, even in "first basket two apples".
-  const rest = t.replace(/\b(two|2) (?=(?:(?:red|green|yellow) )?(?:apples?|pears?)\b)/g,'paircount ');
+  const rest = t.replace(/\b(first|second|1st|2nd) one\b/g,'$1 basket').replace(/\b(two|2) (?=(?:(?:red|green|yellow) )?(?:apples?|pears?)\b)/g,'paircount ');
   if (/\b(one|three|four|five|six|seven|eight|nine|ten|\d+) (?:red |green |yellow )?(?:apples?|pears?)\b/.test(rest)) return 'quantity';
   let wrongBasket = false;
   const words = rest.replace(/\bbasket (?:number )?(one|two|\d+)\b|\b(first|1st|second|2nd|third|3rd|other)\b/g, (_,number,ordinal)=>{
@@ -1046,12 +1046,16 @@ function basketSpeaking(step) {
   const row = document.createElement('div'); exercise.append(feedback,row);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let timer;
+  function readyForRetry(){
+    mic.disabled=false;
+    mic.textContent='Vorbește din nou';
+  }
   function waitForSpeech(current, delay) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!active || rec !== current) return;
       stop();
-      mic.textContent='Vorbește din nou';
+      readyForRetry();
       if (!heard) status.textContent='Nu am primit un răspuns. Apasă „Vorbește din nou” sau „Exersează fără microfon”.';
     }, delay);
   }
@@ -1109,7 +1113,14 @@ function basketSpeaking(step) {
         heard=e.results?.[0]?.[0]?.transcript?.trim() || '';
         status.textContent=heard?'Telefonul a transcris: „'+heard+'”. Dacă nu asta ai spus, încearcă din nou.':'Nu am primit o transcriere.';
         confirm.hidden=!heard;
-        if (heard) { stop(); mic.textContent='Vorbește din nou'; }
+        if (heard) {
+          // A final result can arrive before the browser releases the microphone.
+          mic.disabled=true;
+          mic.textContent='Se încheie ascultarea…';
+          current.onresult=current.onerror=current.onstart=null;
+          waitForSpeech(current,3000);
+          try { current.stop(); } catch { /* Wait for end or the fallback timer. */ }
+        }
       };
       current.onerror=e=>{
         if (!active||rec!==current) return;
@@ -1119,7 +1130,7 @@ function basketSpeaking(step) {
       };
       current.onend=()=>{
         if (!active||rec!==current) return;
-        clearTimeout(timer); rec=null; mic.textContent='Vorbește din nou';
+        clearTimeout(timer); rec=null; readyForRetry();
         if(!heard) status.textContent='Nu am auzit un răspuns. Încearcă din nou sau folosește modelul.';
       };
       current.start();
